@@ -107,8 +107,8 @@ th{color:var(--mute);font-weight:500;font-size:13px;background:var(--soft)}td:la
 </div>
 <details><summary>장치·모델 파라미터</summary>
 <div class="row">
-<div><label for="cf">회수 계수 C<sub>f</sub> <span class="tag obs">실험</span></label><input id="cf" type="number" step="0.001" min="0.1" max="1.5" value="0.907"></div>
-<div><label for="xd">긴 위크 급수 감률 (%) <span class="tag">가정·보수</span></label><input id="xd" type="number" step="5" min="0" max="80" value="20"></div>
+<div><label for="cf">회수 계수 C<sub>f</sub> (온도차 9 °C 기준) <span class="tag obs">실험</span></label><input id="cf" type="number" step="0.001" min="0.1" max="1.5" value="0.952"></div>
+<div><label for="dw">위크 흡수 속도 L²/t (cm²/s) <span class="tag">가정·문헌</span></label><input id="dw" type="number" step="0.05" min="0.02" max="5" value="0.3"></div>
 <div><label for="sczcap">SCZ 소금 허용량 (g/cm²) <span class="tag">가정</span></label><input id="sczcap" type="number" step="0.02" min="0.02" value="0.24"></div>
 <div><label for="wl">위크 최대 길이 (cm) <span class="tag">가정</span></label><input id="wl" type="number" step="1" min="10" max="100" value="60"></div>
 </div>
@@ -208,16 +208,20 @@ return{init,showModule,showSite,set:(k,v)=>{if(k==='labels')showL=v;else if(k===
 </script>
 <script>// 우리 장치 모델 (Python still_model.py 와 같은 계산)
 const SIG=5.67e-8,MD=[17,47,75,105,135,162,198,228,258,288,318,344],DAYS=[31,28,31,30,31,30,31,31,30,31,30,31],r=Math.PI/180;
-const P={C_f:0.907,cf_se:0.081,L_val:0.13,ext_derate:0.20,s0:3.5,s_sat:26.4,crust_cut:0.40,night_frac:0.089,wick_total_max:0.60,wick_immersed:0.05,scz:0.05,scz_overlap:0.03,res_w:0.04,res_L0:0.13,part_h:0.065,clear:0.015,freeboard:0.006,refill_days:3,supply_ratio:1.3,part_min:0.03,part_max:0.10,tilt_min:15,front_h:0.08,front_zone:0.03,wall_t:0.003,
+const P={C_f:0.952,cf_b:-0.1578,cf_dT0:8.98,dT_lo:7.26,dT_hi:10.75,cf_se:0.038,Dw:3e-5,phi_w:0.7,th_w:0.0008,Dw_lo:0.5,L_val:0.13,ext_derate:0.20,s0:3.5,s_sat:26.4,crust_cut:0.40,night_frac:0.089,wick_total_max:0.60,wick_immersed:0.05,scz:0.05,scz_overlap:0.03,res_w:0.04,res_L0:0.13,part_h:0.065,clear:0.015,freeboard:0.006,refill_days:3,supply_ratio:1.3,part_min:0.03,part_max:0.10,tilt_min:15,front_h:0.08,front_zone:0.03,wall_t:0.003,
 tau_g:0.837,alpha_w:0.85,tau_alpha:0.71145,alpha_g:0.088,eps_wg:0.82,eps_g:0.84,U_b:0,k_w:0,U_env:2.0,cp:4180,wind:2.0,rho_g:0.2,w_max:1.0,w_min:0.20,gap_ew:0.05,drawer_w:0.08,aisle:0.40,h_fg:2.4e6};
 const LAB=[['12/4',19.5,22.2],['12/7',27.1,27.8],['12/8',44.8,34.1],['12/9',37.9,22.6],['12/10',22.2,24.8],['12/11',30.0,30.9],['12/12',37.2,23.1],['12/13',29.3,26.1]];
+// 회수 계수: 실험 8일의 (실측/Dunkle) 비가 위크-유리 온도차와 강한 음의 상관 (r = -0.90) → 선형식, 실험 범위 밖은 끝값 고정
+const cfT=dT=>P.C_f+P.cf_b*(Math.min(P.dT_hi,Math.max(P.dT_lo,dT))-P.cf_dT0);
+// 모세관 급수 한계 (Lucas-Washburn/Darcy): 증발 e(kg/m2s)가 위크 전체에 고르게 일어날 때 공급 가능한 최대 길이
+const wetF=(qe,Lx,k=1)=>{if(qe<=0)return 1;const e=qe/P.h_fg*P.supply_ratio,Lm=Math.sqrt(1000*P.phi_w*P.th_w*P.Dw*k/e);return Math.min(1,Lm/Lx)};
 const psat=T=>Math.exp(25.317-5144/(T+273));  // 팀 1차 계산식 (Setoodeh 2011)
 function dunkle(Tw,Tg){const Pw=psat(Tw),Pg=psat(Tg),dT=Tw-Tg,x=dT+(Pw-Pg)*(Tw+273.15)/(268.9e3-Pw),hc=0.884*Math.cbrt(Math.max(x,0));
 return[Math.max(0.01628*hc*(Pw-Pg),0),hc*dT,P.eps_wg*SIG*((Tw+273.15)**4-(Tg+273.15)**4)]}
 const decl=n=>23.45*Math.sin(r*360*(284+n)/365)*r;
 function H0(lat,n){const p=lat*r,d=decl(n),ws=Math.acos(Math.max(-1,Math.min(1,-Math.tan(p)*Math.tan(d))));
 return Math.max(0,86400*1367/Math.PI*(1+.033*Math.cos(r*360*n/365))*(Math.cos(p)*Math.cos(d)*Math.sin(ws)+ws*Math.sin(p)*Math.sin(d)))/3.6e6}
-function hourly(lat,n,H,beta,step=0.5){const s=lat>=0?1:-1,p=Math.abs(lat)*r,d=s*decl(n),b=beta*r;
+function hourly(lat,n,H,beta,step=0.5,pole=false){const s=lat>=0?1:-1,p=Math.abs(lat)*r,d=s*decl(n),b=(pole?-beta:beta)*r;
 const ws=Math.acos(Math.max(-1,Math.min(1,-Math.tan(p)*Math.tan(d))));if(ws<.05||H<=0)return[];
 const h0=86400*1367/Math.PI*(1+.033*Math.cos(r*360*n/365))*(Math.cos(p)*Math.cos(d)*Math.sin(ws)+ws*Math.sin(p)*Math.sin(d))/3.6e6;
 const kt=Math.max(.05,Math.min(.85,H/h0));let fd=ws/r<=81.4?1.391-3.56*kt+4.189*kt**2-2.137*kt**3:1.311-3.022*kt+3.427*kt**2-1.821*kt**3;fd=Math.max(0,Math.min(1,fd));
@@ -226,7 +230,7 @@ for(let t=-ws/r/15+step/2;t<ws/r/15;t+=step){const w=t*15*r,rd=(Math.PI/24)*(Mat
 const I=Math.max(rt*H*1000,0),Id=Math.min(Math.max(rd*H*fd*1000,0),I),Ib=I-Id;
 const cz=Math.cos(p)*Math.cos(d)*Math.cos(w)+Math.sin(p)*Math.sin(d),ct=Math.cos(p-b)*Math.cos(d)*Math.cos(w)+Math.sin(p-b)*Math.sin(d);
 const rb=Math.min(cz>.05?Math.max(ct,0)/cz:0,6),Gb=Ib*rb,Gd=Id*(1+Math.cos(b))/2+I*P.rho_g*(1-Math.cos(b))/2,iam=ct>.05?Math.max(0,1-.1*(1/ct-1)):0;
-const sa=Math.max(cz,1e-6),ca=Math.sqrt(Math.max(1e-9,1-sa*sa)),cgs=(sa*Math.sin(p)-Math.sin(d))/(ca*Math.cos(p)),tp=cgs>1e-3&&cz>.02?(sa/ca)/cgs:0;
+const sa=Math.max(cz,1e-6),ca=Math.sqrt(Math.max(1e-9,1-sa*sa)),cgs=(pole?-1:1)*(sa*Math.sin(p)-Math.sin(d))/(ca*Math.cos(p)),tp=cgs>1e-3&&cz>.02?(sa/ca)/cgs:0;
 out.push([t,Gb+Gd,P.tau_alpha*(Gb*iam+Gd*.9),Gb,P.tau_alpha*Gb*iam,tp])}return out}
 // 앞줄 뒷벽 그림자가 뒷줄 유리면을 가리는 비율 (남북 단면, 프로파일 각 tanP 기준)
 function shadeF(tp,dh,rg,D,tilt){if(!(tp>0))return 0;const x=(dh-tp*rg)/(Math.tan(tilt*r)+tp);return Math.max(0,Math.min(1,x/D))}
@@ -235,15 +239,16 @@ function monthTemps(lat,tann){const A=Math.min(15,.37*Math.abs(lat)),s=lat>=0?1:
 function uArea(hw){if(P.U_env<=0)return 0;const rw=.003/.19,ri=Math.max(0,1/P.U_env-1/3.5-rw);return 1/(ri+rw+1/hw)}
 function solveHour(S,G,Ta,R,Rg,ho,TskyK,env){const hw=ho??(2.8+3*P.wind),Tsky=TskyK??.0552*(Ta+273.15)**1.5,Ub=env==null?P.U_b:uArea(hw)*env;
 const cres=(Tg,Tw)=>{const[a,b,c]=dunkle(Tw,Tg);return a+b+c+P.alpha_g*G*Rg-R*(hw*(Tg-Ta)+P.eps_g*SIG*((Tg+273.15)**4-Tsky**4))};
-const TgOf=Tw=>{let lo=Ta-20,hi=Tw;for(let i=0;i<32;i++){const m=(lo+hi)/2;cres(m,Tw)>0?lo=m:hi=m}return(lo+hi)/2};
-let lo=Ta,hi=Ta+80;for(let i=0;i<32;i++){const Tw=(lo+hi)/2,Tg=TgOf(Tw),[a,b,c]=dunkle(Tw,Tg);S-(a+b+c+a/P.h_fg*P.cp*(Tw-Ta)+Ub*(Tw-Ta))>0?lo=Tw:hi=Tw}
+const TgOf=Tw=>{let lo=Ta-20,hi=Tw;for(let i=0;i<24;i++){const m=(lo+hi)/2;cres(m,Tw)>0?lo=m:hi=m}return(lo+hi)/2};
+let lo=Ta,hi=Ta+80;for(let i=0;i<26;i++){const Tw=(lo+hi)/2,Tg=TgOf(Tw),[a,b,c]=dunkle(Tw,Tg);S-(a+b+c+a/P.h_fg*P.cp*(Tw-Ta)+Ub*(Tw-Ta))>0?lo=Tw:hi=Tw}
 const Tw=(lo+hi)/2,Tg=TgOf(Tw);return[Tw,Tg,dunkle(Tw,Tg)[0]]}
 function geom(W,Lt,tilt,fh=P.front_h,ph=P.part_h){const Lx=Lt-P.wick_immersed,res=P.res_w*Math.max(1,Lx/P.res_L0),scz=P.scz*Math.max(1,Lx/P.res_L0),D=2*P.wall_t+P.front_zone+Lx+res,Wo=W+2*P.wall_t+.01,bh=fh+D*Math.tan(tilt*r),gl=D/Math.cos(tilt*r);
 const Aw=W*Lx,Ag=Wo*gl,As=Wo*fh+Wo*bh+2*D*(fh+bh)/2,Rf=(Ag+As)/Aw,Rg=Ag/Aw;return{W,Lt,Lx,D,Wo,bh,gl,Aw,res,scz,R:Rg+P.k_w*(Rf-Rg),Rg,Rf,env:(As+Wo*D)/Aw,fh,ph,resL:(Wo-2*P.wall_t)*res*(ph-P.freeboard)*1000}}
-function daily(lat,H,Tm,tilt,g,V,rgs){const w0=P.wind,dh=g.bh-g.fh,R=rgs||[];const res=[...Array(12).keys()].map(m=>{if(V)P.wind=V[m]*0.7;let tot=0,Gs=0,Tmax=0;const sh=R.map(()=>0),fb=R.map(()=>0);let Gbs=0;
-for(const[t,G,S,Gb,Sb,tp]of hourly(lat,MD[m],H[m],tilt)){const Ta=Tm[m]+4*Math.cos(2*Math.PI*(t-3)/24),[Tw,Tg,qe]=solveHour(S,G,Ta,g.R,g.Rg,undefined,undefined,g.env);tot+=qe*1800/P.h_fg;Gs+=G*1800;Gbs+=Gb;Tmax=Math.max(Tmax,Tw);
-R.forEach((rg,k)=>{const f=shadeF(tp,dh,rg,g.D,tilt);fb[k]+=f*Gb;sh[k]+=f>0?solveHour(S-f*Sb,G-f*Gb,Ta,g.R,g.Rg,undefined,undefined,g.env)[2]*1800/P.h_fg:qe*1800/P.h_fg})}
-const k=P.C_f*(1+P.night_frac),y=k*tot;return{y,ysh:sh.map(v=>k*v),fb:fb.map(v=>Gbs?v/Gbs:0),eta:Gs?y*P.h_fg/Gs:0,HT:Gs/3.6e6,Tmax}});P.wind=w0;return res}
+function daily(lat,H,Tm,tilt,g,V,rgs,pole=false){const w0=P.wind,dh=g.bh-g.fh,R=rgs||[];const res=[...Array(12).keys()].map(m=>{if(V)P.wind=V[m]*0.7;let tot=0,tlo=0,Gs=0,Tmax=0,ev=0;const sh=R.map(()=>0),fb=R.map(()=>0);let Gbs=0;
+for(const[t,G,S,Gb,Sb,tp]of hourly(lat,MD[m],H[m],tilt,0.5,pole)){const Ta=Tm[m]+4*Math.cos(2*Math.PI*(t-3)/24),[Tw,Tg,qe]=solveHour(S,G,Ta,g.R,g.Rg,undefined,undefined,g.env),c=cfT(Tw-Tg),dt=1800/P.h_fg;
+ev+=qe*dt;tot+=c*qe*wetF(qe,g.Lx)*dt;tlo+=c*qe*wetF(qe,g.Lx,P.Dw_lo)*dt;Gs+=G*1800;Gbs+=Gb;Tmax=Math.max(Tmax,Tw);
+R.forEach((rg,k)=>{const f=shadeF(tp,dh,rg,g.D,tilt);fb[k]+=f*Gb;if(f>0){const[a,b2,q2]=solveHour(S-f*Sb,G-f*Gb,Ta,g.R,g.Rg,undefined,undefined,g.env);sh[k]+=cfT(a-b2)*q2*wetF(q2,g.Lx)*dt}else sh[k]+=c*qe*wetF(qe,g.Lx)*dt})}
+const k=1+P.night_frac,y=k*tot;return{y,ysh:sh.map(v=>k*v),rl:tot?tlo/tot:1,ev,wet:ev?tot/ev:1,fb:fb.map(v=>Gbs?v/Gbs:0),eta:Gs?y*P.h_fg/Gs:0,HT:Gs/3.6e6,Tmax}});P.wind=w0;return res}
 // 동지 정오에도 뒷줄을 가리지 않는 줄 간격
 const noonAlt=(lat,n)=>90-Math.abs(lat-decl(n)/r);
 function gap0(g,lat){const alt=90-Math.abs(lat)-23.45;return(g.bh-g.fh)/Math.tan(Math.max(alt,3)*r)}
@@ -253,23 +258,32 @@ const F=g.Wo+P.drawer_w;if(Lx<F||Ly<g.D)return[0,0,rg,alt];return[Math.floor((Lx
 function gapCands(Ly,g,lat){const G0=gap0(g,lat),hi=Math.max(P.aisle,G0*1.3),out=new Map();
 for(const k of[0,.25,.4,.55,.7,.85,1,1.15,1.3]){let rg=Math.max(P.aisle,G0*k);if(rg>hi)rg=hi;const nr=Ly<g.D?0:Math.floor((Ly-g.D)/(g.D+rg)+1e-9)+1;if(!nr)continue;
 const mx=nr>1?Math.min(hi,(Ly-g.D)/(nr-1)-g.D):hi;out.set(nr,Math.max(rg,Math.min(mx,hi)))}return[...out.entries()].map(([nr,rg])=>({nr,rg}))}
-function sizeF(g){const Lx=g.Lx,ex=Math.max(0,Lx*P.s0/P.s_sat-g.scz),fs=1-P.crust_cut*ex/Lx,fl=Lx>P.L_val?(P.L_val+(1-P.ext_derate)*(Lx-P.L_val))/Lx:1;return{fs,lo:fl*(1-P.cf_se/P.C_f)}}
+function sizeF(g){const Lx=g.Lx,ex=Math.max(0,Lx*P.s0/P.s_sat-g.scz),fs=1-P.crust_cut*ex/Lx;return{fs,lo:1-P.cf_se/P.C_f}}
 // 높이 최적화: 앞벽·칸막이는 낮을수록 열손실이 적어 효율이 높음. 해수칸이 최대 생산 달 기준 refill_days 일치 해수를 담는
 // 가장 낮은 칸막이 높이를 쓰고, 앞벽 = 칸막이 + 위크-유리 최소 틈(clear).
 function recommendOpt(lat,Lx,Ly,H,Tm,maxn,V){let b=null;P.part_h=.065;P.front_h=P.part_h+P.clear;
 for(let k=0;k<3;k++){b=recommend(lat,Lx,Ly,H,Tm,maxn,V);if(!b)return null;const g=b.g,pk=Math.max(...b.m.map(v=>v.y))*g.Aw*P.supply_ratio*P.refill_days/1000,
 need=pk/((g.Wo-2*P.wall_t)*g.res)+P.freeboard,ph=Math.min(P.part_max,Math.max(P.part_min,Math.ceil(need*200)/200));if(Math.abs(ph-P.part_h)<1e-4)break;P.part_h=ph;P.front_h=ph+P.clear}return b}
-function recommend(lat,Lx,Ly,H,Tm,maxn,V){const L=P.wick_total_max,cache={};let best=null;
-const ev=t=>{let c=null;const st=Math.round((P.w_max-P.w_min)/.05)+1;for(let i=0;i<st;i++){const W=+(P.w_min+.05*i).toFixed(2),g=geom(W,L,t);let[nc,nr,rg,alt]=layout(Lx,Ly,g,lat,P.aisle);let n=nc*nr;if(maxn)n=Math.min(n,maxn);if(!n)continue;
-const A=n*g.Aw;if(!c||A>c.A*1.01||(A>c.A*.99&&n<c.n))c={t,g,nc,alt,A}}if(!c)return null;const g=c.g,cands=gapCands(Ly,g,lat),k=t+'_'+g.W;
-cache[k]=cache[k]||daily(lat,H,Tm,t,g,V,cands.map(o=>o.rg));const d=cache[k],sf=sizeF(g);
-const opts=cands.map((o,j)=>{const n=c.nc*o.nr,m=d.map(v=>{const yr=(v.y+(o.nr-1)*v.ysh[j])/o.nr;return{y:yr*sf.fs,y0:v.y*sf.fs,eta:v.eta*sf.fs*(v.y?yr/v.y:1),HT:v.HT,Tmax:v.Tmax,loss:v.y?1-yr/v.y:0,fb:v.fb[j]*(o.nr-1)/o.nr}});
+function recommend(lat,Lx,Ly,H,Tm,maxn,V){const cache={};let best=null;const Lmax=P.wick_total_max;
+const Ls=[...new Set([.25,.3,.35,.4,.45,.5,.6].filter(v=>v<=Lmax+1e-9).concat([Lmax]))];
+const ev=(t,L,pole)=>{let c=null;const st=Math.round((P.w_max-P.w_min)/.05)+1;for(let i=0;i<st;i++){const W=+(P.w_min+.05*i).toFixed(2),g=geom(W,L,t);let[nc,nr,rg,alt]=layout(Lx,Ly,g,lat,P.aisle);let n=nc*nr;if(maxn)n=Math.min(n,maxn);if(!n)continue;
+const A=n*g.Aw;if(!c||A>c.A*1.01||(A>c.A*.99&&n<c.n))c={t,g,nc,alt,A}}if(!c)return null;const g=c.g,cands=gapCands(Ly,g,lat),k=t+'_'+g.W+'_'+L+'_'+pole;
+cache[k]=cache[k]||daily(lat,H,Tm,t,g,V,cands.map(o=>o.rg),pole);const d=cache[k],sf=sizeF(g);
+const opts=cands.map((o,j)=>{const n=c.nc*o.nr,m=d.map(v=>{const yr=(v.y+(o.nr-1)*v.ysh[j])/o.nr;return{y:yr*sf.fs,y0:v.y*sf.fs,eta:v.eta*sf.fs*(v.y?yr/v.y:1),HT:v.HT,Tmax:v.Tmax,loss:v.y?1-yr/v.y:0,fb:v.fb[j]*(o.nr-1)/o.nr,wet:v.wet,rl:v.rl}});
 return{...o,n,A:n*g.Aw,m,year:m.reduce((s,v,i)=>s+v.y*DAYS[i],0)*n*g.Aw}});
 let o=opts[0];for(const x of opts)if(x.year>o.year*1.005||(x.year>o.year*.995&&x.n<o.n))o=x;
-return{t,g,nc:c.nc,nr:o.nr,n:o.n,rg:o.rg,alt:c.alt,A:o.A,m:o.m,year:o.year,lo:sf.lo,opts,G0:gap0(g,lat)}};
-for(let t=P.tilt_min;t<=60;t+=5){const c=ev(t);if(c&&(!best||c.year>best.year))best=c}if(!best)return null;
-for(let t=Math.max(P.tilt_min,best.t-4);t<=Math.min(60,best.t+4);t++){const c=ev(t);if(c&&c.year>best.year)best=c}return best}
-if(typeof module!=='undefined')module.exports={uArea,noonAlt,gapCands,shadeF,recommendOpt,sizeF,solveHour,P,H0,MD,monthTemps,recommend,geom,daily};
+const yl=o.m.reduce((s,v,i)=>s+v.y*v.rl*DAYS[i],0)*o.A;
+return{t,L,pole,g,nc:c.nc,nr:o.nr,n:o.n,rg:o.rg,alt:c.alt,A:o.A,m:o.m,year:o.year,lo:sf.lo*(o.year?yl/o.year:1),opts,G0:gap0(g,lat)}};
+const better=(c,b)=>c&&(!b||c.year>b.year*1.002);
+const poles=Math.abs(lat)<20?[false,true]:[false];
+// 1) 경사: 가장 긴 위크로 대략 고르고 2) 그 경사에서 위크 길이·방향 3) 경사를 ±4° 다듬기
+for(const t of[15,20,25,30,40,50,60]){const c=ev(t,Lmax,false);if(better(c,best))best=c}if(!best)return null;
+for(const L of Ls){const c=ev(best.t,L,false);if(better(c,best))best=c}
+// 적도 부근: 극 방향(북반구면 북향)이 1% 넘게 나을 때만 바꿈 (차이가 작으면 정적도향 유지)
+if(poles.length>1){const c=ev(best.t,best.L,true);if(c&&c.year>best.year*1.01)best=c}
+for(let t=Math.max(P.tilt_min,best.t-4);t<=Math.min(60,best.t+4);t++){if(t===best.t)continue;const c=ev(t,best.L,best.pole);if(better(c,best))best=c}
+best.oriented=poles.length>1?poles.map(pl=>{const c=ev(best.t,best.L,pl);return c?c.year:0}):null;return best}
+if(typeof module!=='undefined')module.exports={cfT,wetF,hourly,uArea,noonAlt,gapCands,shadeF,recommendOpt,sizeF,solveHour,P,H0,MD,monthTemps,recommend,geom,daily};
 </script>
 <script>/* 전 세계 월평균 기상 격자: PVGIS 5.3 전형기상년(TMY, ERA5/SARAH), 2.5° 간격 육지 지점.
    기온은 해수 담수화 장치가 해안에 놓인다고 보고 지점 고도를 해수면으로 보정(6.5 °C/km).
@@ -361,7 +375,7 @@ return `<svg xmlns="http://www.w3.org/2000/svg" width="420mm" height="297mm" vie
 window.makeManual=function(d){
 const e=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const g=d.g,b=d.b,o=d.ops,P=d.P,MN=['1월','2월','3월','4월','5월','6월','7월','8월','9월','10월','11월','12월'],f1=v=>v<10?v.toFixed(1):String(Math.round(v)),mm=v=>Math.round(v*1000),cm=v=>Math.round(v*100);
-const face=d.lat>=0?'남쪽':'북쪽',back=d.lat>=0?'북쪽':'남쪽',day=b.m.map(v=>v.y*b.A),avg=b.year/365;
+const sN=(d.lat>=0)!==!!d.b.pole,face=sN?'남쪽':'북쪽',back=sN?'북쪽':'남쪽',day=b.m.map(v=>v.y*b.A),avg=b.year/365;
 const freeze=d.Tm.map((t,i)=>t<0?MN[i]:null).filter(Boolean),cold=d.Tm.map((t,i)=>t<3?MN[i]:null).filter(Boolean);
 const tbl=(rows)=>`<table><tr><th>월</th>${MN.map(m=>`<th>${m}</th>`).join('')}</tr>${rows.map(([n,a])=>`<tr><th>${n}</th>${a.map(v=>`<td>${f1(v)}</td>`).join('')}</tr>`).join('')}</table>`;
 const h=[];const H=s=>h.push(s);
@@ -422,7 +436,7 @@ const WX={"세종": {"H": [2.61, 3.43, 4.59, 5.16, 5.86, 5.7, 4.8, 4.83, 4.29, 3
 const PRE=[['세종',36.4800,127.2890,12.6],['인도네시아 빈탄',1.0833,104.4833,27.0],['싱가포르',1.3521,103.8198,27.5]];
 const mm=v=>Math.round(v*1000).toLocaleString('ko-KR'),f2=v=>v.toFixed(2),cm=v=>Math.round(v*100);
 let timer;function sched(){$('busy').textContent='계산 중…';clearTimeout(timer);timer=setTimeout(run,350)}
-const RULES=[['lat','위도',-66,66,'위도는 -66° ~ 66° 사이만 계산합니다 (그보다 극지방은 겨울에 해가 거의 안 떠서 장치가 동작하지 않음).'],['lon','경도',-180,180,'경도는 -180° ~ 180° 사이여야 합니다.'],['lx','동서 길이',.2,500,'동서 길이는 0.2 ~ 500 m 사이로 넣어 주세요.'],['ly','남북 길이',.2,500,'남북 길이는 0.2 ~ 500 m 사이로 넣어 주세요.'],['cf','회수 계수',.1,1.5,'회수 계수는 0.1 ~ 1.5 사이여야 합니다.'],['xd','긴 위크 급수 감률',0,80,'긴 위크 급수 감률은 0 ~ 80% 사이여야 합니다.'],['sczcap','SCZ 소금 허용량',.02,5,'SCZ 소금 허용량은 0.02 ~ 5 g/cm² 사이여야 합니다.'],['wl','위크 최대 길이',10,100,'위크 최대 길이는 10 ~ 100 cm 사이여야 합니다.'],['wmax','모듈 폭 최대',.2,3,'모듈 폭 최대는 0.2 ~ 3 m 사이여야 합니다.'],['ue','외피 열손실',0,10,'외피 열손실은 0 ~ 10 W/m²K 사이여야 합니다.'],['kw','측벽 응축 유효율',0,1,'측벽 응축 유효율은 0 ~ 1 사이여야 합니다.'],['wind','풍속',0,30,'풍속은 0 ~ 30 m/s 사이여야 합니다.'],['ta','유리 투과×위크 흡수',.3,.95,'유리 투과×위크 흡수는 0.3 ~ 0.95 사이여야 합니다.']];
+const RULES=[['lat','위도',-66,66,'위도는 -66° ~ 66° 사이만 계산합니다 (그보다 극지방은 겨울에 해가 거의 안 떠서 장치가 동작하지 않음).'],['lon','경도',-180,180,'경도는 -180° ~ 180° 사이여야 합니다.'],['lx','동서 길이',.2,500,'동서 길이는 0.2 ~ 500 m 사이로 넣어 주세요.'],['ly','남북 길이',.2,500,'남북 길이는 0.2 ~ 500 m 사이로 넣어 주세요.'],['cf','회수 계수',.1,1.5,'회수 계수는 0.1 ~ 1.5 사이여야 합니다.'],['dw','위크 흡수 속도',.02,5,'위크 흡수 속도는 0.02 ~ 5 cm²/s 사이여야 합니다.'],['sczcap','SCZ 소금 허용량',.02,5,'SCZ 소금 허용량은 0.02 ~ 5 g/cm² 사이여야 합니다.'],['wl','위크 최대 길이',10,100,'위크 최대 길이는 10 ~ 100 cm 사이여야 합니다.'],['wmax','모듈 폭 최대',.2,3,'모듈 폭 최대는 0.2 ~ 3 m 사이여야 합니다.'],['ue','외피 열손실',0,10,'외피 열손실은 0 ~ 10 W/m²K 사이여야 합니다.'],['kw','측벽 응축 유효율',0,1,'측벽 응축 유효율은 0 ~ 1 사이여야 합니다.'],['wind','풍속',0,30,'풍속은 0 ~ 30 m/s 사이여야 합니다.'],['ta','유리 투과×위크 흡수',.3,.95,'유리 투과×위크 흡수는 0.3 ~ 0.95 사이여야 합니다.']];
 for(const[id,,lo,hi]of RULES){const e=$(id);if(!e)continue;e.type='text';e.inputMode=lo<0?'text':'decimal';e.autocomplete='off';e.title=`${lo} ~ ${hi}`;{const U={lat:'°',lon:'°',lx:' m',ly:' m',xd:'%',sczcap:' g/cm²',wl:' cm',wmax:' m',ue:' W/m²K',wind:' m/s'}[id]||'',h=document.createElement('small');h.className='rng';h.textContent=`입력 가능: ${lo}${U} ~ ${hi}${U}`+({lat:' (남위 −, 북위 +)',lon:' (서경 −, 동경 +)'}[id]||'');e.insertAdjacentElement('afterend',h)}let prev=e.value,pc=0;
 const ok=v=>{if(!(lo<0?/^-?\d*\.?\d*$/:/^\d*\.?\d*$/).test(v))return false;if(/^-?\.?$/.test(v))return true;const x=+v;return x<=hi&&x>=Math.min(lo,0)};
 const snap=()=>{if(ok(e.value)){prev=e.value;pc=e.selectionStart||0}};for(const t of['focus','keydown','beforeinput','paste','pointerdown'])e.addEventListener(t,snap);
@@ -432,7 +446,7 @@ function checkInputs(){const bad=[];for(const[id,nm,lo,hi,msg]of RULES){const e=
 const box=$('inErr'),sec=document.querySelector('#pRec section');if(bad.length){box.innerHTML='<b>입력값을 확인해 주세요. 고칠 때까지 계산하지 않습니다.</b>'+bad.map(m=>'· '+m).join('<br>');box.hidden=false;sec&&sec.classList.add('stale');$('busy').textContent='';return false}box.hidden=true;sec&&sec.classList.remove('stale');return true}
 function run(){if(!checkInputs())return;
 const lat=Math.max(-66,Math.min(66,+$('lat').value||0)),lon=+$('lon').value||0,Lx=+$('lx').value||0,Ly=+$('ly').value||0;
-P.C_f=+$('cf').value||.907;P.ext_derate=Math.min(.8,Math.max(0,(+$('xd').value||0)/100));P.wick_total_max=Math.max(.1,(+$('wl').value||60)/100);P.w_max=Math.max(.2,+$('wmax').value||1);P.U_env=Math.max(0,+$('ue').value);P.k_w=Math.min(1,Math.max(0,+$('kw').value));P.wind=Math.max(0,+$('wind').value);P.tau_alpha=+$('ta').value||.71145;
+P.C_f=+$('cf').value||.952;P.Dw=Math.min(5,Math.max(.02,+$('dw').value||.3))*1e-4;P.wick_total_max=Math.max(.1,(+$('wl').value||60)/100);P.w_max=Math.max(.2,+$('wmax').value||1);P.U_env=Math.max(0,+$('ue').value);P.k_w=Math.min(1,Math.max(0,+$('kw').value));P.wind=Math.max(0,+$('wind').value);P.tau_alpha=+$('ta').value||.71145;
 let H,Tm,V,src;const p=PRE.find(q=>Math.abs(q[1]-lat)<0.3&&Math.abs(q[2]-lon)<0.3),site=p&&WX[p[0]],gw=site?null:gridWx(lat,lon);
 if(site){H=site.H;Tm=site.T;V=site.V;src=`${p[0]} 재분석 자료 (Open-Meteo 2015~2024)`;$('wxMsg').textContent=`기상 자료: ${p[0]} Open-Meteo 2015~2024년 월평균 (PVGIS와 5% 이내 일치)`}
 else if(gw){H=gw.H;Tm=gw.T;V=gw.V;src=`PVGIS 전형기상년(TMY) 2.5° 격자${gw.near?`, 가장 가까운 육지 지점 ${gw.km.toFixed(0)} km`:', 주변 지점 보간'}`;$('wxMsg').textContent=`기상 자료: ${src}. 일사량·기온·풍속 자동 적용`}
@@ -441,11 +455,11 @@ const b=recommendOpt(lat,Lx,Ly,H,Tm,0,V);
 const proto=geom(.15,.18,15,.08,.065),pm=daily(lat,H,Tm,15,proto,V),pd=pm.map(v=>v.y*proto.Aw*1000);
 
 $('busy').textContent='';
-const face=lat>=0?'정남향':'정북향',w=[];
+const sN=(lat>=0)!==!!(b&&b.pole),face=sN?'정남향':'정북향',w=[];
 if(!b){$('figs').innerHTML=`<div class="fig"><div>결과</div><div class="big">모듈이 들어가지 않습니다</div><div class="note">가장 작은 모듈 본체 ${mm(geom(.2,P.wick_total_max,10).Wo)} × ${mm(geom(.2,P.wick_total_max,10).D)} mm</div></div>`;['sec','plan','bars','cut'].forEach(i=>$(i).innerHTML='');$('warn').hidden=true;return}
 const g=b.g,avg=b.year/365,day=b.m.map(v=>v.y*b.A),lo=Math.min(...day);
 let need='';
-$('figs').innerHTML=[['추천 모듈',`${b.n}<small>개</small>`,`${b.nc}열 × ${b.nr}줄`],['위크 (폭×길이)',`${cm(g.W)}×${cm(g.Lt)}<small> cm</small>`,`본체 ${mm(g.Wo)}×${mm(g.D)} mm`],['방향 · 유리 경사',`${face} ${b.t}°`,`낮은 쪽이 ${lat>=0?'남':'북'}을 향함`],['하루 평균 담수량',`${(avg*b.lo).toFixed(1)}~${avg.toFixed(1)}<small> L</small>`,`보수~기준 · 연 ${(Math.round(b.year*b.lo/10)*10).toLocaleString('ko-KR')}~${(Math.round(b.year/10)*10).toLocaleString('ko-KR')} L`,1]]
+$('figs').innerHTML=[['추천 모듈',`${b.n}<small>개</small>`,`${b.nc}열 × ${b.nr}줄`],['위크 (폭×길이)',`${cm(g.W)}×${cm(g.Lt)}<small> cm</small>`,`본체 ${mm(g.Wo)}×${mm(g.D)} mm`],['방향 · 유리 경사',`${face} ${b.t}°`,`낮은 쪽이 ${sN?'남':'북'}을 향함`],['하루 평균 담수량',`${(avg*b.lo).toFixed(1)}~${avg.toFixed(1)}<small> L</small>`,`보수~기준 · 연 ${(Math.round(b.year*b.lo/10)*10).toLocaleString('ko-KR')}~${(Math.round(b.year/10)*10).toLocaleString('ko-KR')} L`,1]]
 .map(([a,v,s,h])=>`<div class="fig ${h?'hot':''}"><div>${a}</div><div class="big">${v}</div><div class="note">${s}</div></div>`).join('')+need;
 {const l=Math.max(...b.m.map(v=>v.loss));if(b.nr>1&&l>.1)w.push(`동지 정오 태양고도가 ${Math.max(0,b.alt).toFixed(0)}°로 낮아 겨울에 뒷줄 그림자 손실이 최대 ${(l*100).toFixed(0)}%입니다. 아래 그림자 · 배치 분석에서 다른 줄 간격과 비교해 보세요.`)}
 if(Math.min(...Tm)<0)w.push('겨울 평균기온이 0°C 아래인 달이 있습니다. 위크와 해수칸이 얼 수 있어 그 달에는 운전을 멈추는 것이 안전합니다.');
@@ -454,14 +468,14 @@ $('warn').hidden=!w.length;$('warn').innerHTML=w.join('<br>');
 last={g,t:b.t,b,Lx,Ly,lat};draw3();drawPlan(Lx,Ly,b,lat);drawShade(b,lat,Tm);
 const mx=Math.max(...day);$('bars').innerHTML=day.map((v,m)=>`<div class="bar ${v===lo?'lo':''}"><span>${MN[m]}</span><i style="width:${(v/mx*100).toFixed(1)}%"><b style="width:${(b.lo*100).toFixed(1)}%"></b></i><span>${(v*b.lo).toFixed(1)}~${v.toFixed(1)} L/일</span></div>`).join('');
 $('mTitle').textContent=`월별 예상 담수량 (${b.n}개 합계)`;
-const etas=b.m.map(v=>v.eta*100);$('mNote').textContent=`기상 자료: ${src}. 장치 효율 ${(Math.min(...etas)*b.lo).toFixed(0)}~${Math.max(...etas).toFixed(0)}%, 모듈 1개 ${(avg*b.lo/b.n).toFixed(2)}~${f2(avg/b.n)} L/일. 보수 추정은 실험 보정 계수의 하한(−${(P.cf_se/P.C_f*100).toFixed(0)}%)과, 실험에서 확인한 ${cm(P.L_val)} cm를 넘는 위크 부분의 한낮 급수 부족(−${(P.ext_derate*100).toFixed(0)}%)을 넣은 값입니다. 두 값 모두 위크 끝 포화 염수 구간이 SCZ보다 길어지는 영향을 반영했습니다.`;
+const etas=b.m.map(v=>v.eta*100);$('mNote').textContent=`기상 자료: ${src}. 장치 효율 ${(Math.min(...etas)*b.lo).toFixed(0)}~${Math.max(...etas).toFixed(0)}%, 모듈 1개 ${(avg*b.lo/b.n).toFixed(2)}~${f2(avg/b.n)} L/일. 보수 추정은 회수 계수 식의 불확실성(−${(P.cf_se/P.C_f*100).toFixed(0)}%)과 위크 흡수 속도를 절반으로 본 급수 한계를 넣은 값입니다. 회수 계수는 위크-유리 온도차가 클수록 작아지는 실험식(${P.C_f} − ${-P.cf_b}×(ΔT − 9), ΔT ${P.dT_lo}~${P.dT_hi} °C 밖은 끝값)을 30분마다 적용하고, 위크 ${cm(g.Lx)} cm 중 모세관으로 물이 닿는 길이만 증발한다고 봅니다(한여름 정오 약 ${Math.round(100*Math.min(1,Math.sqrt(1000*P.phi_w*P.th_w*P.Dw/(220/P.h_fg*P.supply_ratio))/g.Lx))}%). ${b.oriented?(()=>{const[ye,yp]=b.oriented,sEq=lat>=0?'남향':'북향',sPo=lat>=0?'북향':'남향',d=(yp/ye-1)*100;return`적도 부근이라 ${sEq}·${sPo}을 모두 계산했습니다: ${sEq} 연 ${Math.round(ye)} L, ${sPo} 연 ${Math.round(yp)} L (${d>=0?'+':''}${d.toFixed(1)}%). 차이가 1% 이하면 ${sEq}을 그대로 씁니다. `})():''}위크 길이는 25~${cm(P.wick_total_max)} cm 중 연간 담수량이 가장 많은 길이(${cm(g.Lt)} cm)입니다.`;
 const perMax=Math.max(...day)/b.n,refill=g.resL/(perMax*1.3);last={g,t:b.t,b,Lx,Ly,lat};
 const DLmm=Math.round(Math.min(Math.max(Math.max(...b.m.map(v=>v.y))*g.Aw*1.5*1000/40,8),g.D*100-2))*10;const rows=[
 ['경사 유리 4 mm (경첩 개폐)',`${mm(g.Wo)} × ${mm(g.gl)}`,1],['바닥판 아크릴 5 mm',`${mm(g.Wo)} × ${mm(g.D)}`,1],['앞벽 (낮은 쪽) 3 mm',`${mm(g.Wo)} × ${mm(g.fh)}`,1],['뒤벽 (높은 쪽) 3 mm',`${mm(g.Wo)} × ${mm(g.bh)}`,1],
 ['측벽 (사다리꼴) 3 mm',`밑변 ${mm(g.D)}, 높이 ${mm(g.fh)}→${mm(g.bh)}`,2],['해수칸 칸막이',`${mm(g.Wo-0.006)} × ${mm(g.ph)}, 뒤벽에서 ${mm(g.res)}`,1],[`수평 위크판 (칸막이 높이 ${mm(g.ph)})`,`${mm(g.Wo-0.006)} × ${mm(g.D-0.006-g.res-P.front_zone)}`,1],['위크판 고리 (양쪽 측벽)',`높이 ${mm(g.ph)} 아래`,2*Math.max(2,Math.ceil((g.D-g.res-P.front_zone)*100/15)+1)],['아래 경사면 (밑 삼각 공간 밀폐)',`${mm(g.Wo-0.006)} × ${Math.round(Math.hypot(g.D-0.006-g.res,g.ph-0.006)*1000)}`,1],
 ['Main Wick (검정 면직물)',`${mm(g.W)} × ${mm(g.Lt-g.scz+P.scz_overlap)}`,1],['SCZ 천 (밝은색, 걷어내 세척)',`${mm(g.W)} × ${mm(g.scz)}, Main Wick 끝 위에 ${mm(P.scz_overlap)} 겹쳐 덮음`,1],['응축수 실리콘 + 배출구',`앞쪽 바닥 → 옆벽 배출구`,1],['담수 서랍 (옆면, 앞으로 빼서 비움)',`80 × 65 × ${DLmm}, 다리 70`,1]
 ];$('cut').innerHTML='<tr><th>부품</th><th>치수 (mm)</th><th>수량</th></tr>'+rows.map(([a,c,d])=>`<tr><td>${a}</td><td>${c}</td><td>${d}</td></tr>`).join('');
-last.dwg={g,P,tilt:b.t,lat,lon,n:b.n,nc:b.nc,nr:b.nr,face:`${face} (낮은 쪽이 ${lat>=0?'남':'북'})`,yl:`하루 ${(avg*b.lo).toFixed(1)}~${avg.toFixed(1)} L (${b.n}개 합계)`,rows,DL:DLmm};
+last.dwg={g,P,tilt:b.t,lat,lon,n:b.n,nc:b.nc,nr:b.nr,face:`${face} (낮은 쪽이 ${sN?'남':'북'})`,yl:`하루 ${(avg*b.lo).toFixed(1)}~${avg.toFixed(1)} L (${b.n}개 합계)`,rows,DL:DLmm};
 const cap=Math.max(.01,+$('sczcap').value||.24),sczA=g.W*g.scz*1e4,capg=cap*sczA,sr=1000*P.s0/(100-P.s0),cd=day.map(v=>capg/(v/b.n*sr)),cmin=Math.min(...cd),nYr=day.reduce((s,v,i)=>s+v/b.n*sr*[31,28,31,30,31,30,31,31,30,31,30,31][i],0)/capg;
 const rd=day.map(v=>g.resL/(v/b.n*P.supply_ratio)),rmin=Math.min(...rd),f1=v=>v<10?v.toFixed(1):Math.round(v);
 const dcap=(80-13)*(65-15)*Math.max(10,DLmm-12)/1e6,dd=day.map(v=>dcap/(v/b.n)),dmin=Math.min(...dd),cmax=Math.max(...cd),rmax=Math.max(...rd),dmax=Math.max(...dd);
@@ -493,7 +507,7 @@ const u=URL.createObjectURL(new Blob([doc],{type:'text/html'})),a=document.creat
 let last=null,v3mode='module';
 const cmP=g=>({DL:Math.round(Math.min(Math.max(last&&last.b?Math.max(...last.b.m.map(v=>v.y))*last.g.Aw*1.5*1000/(8*5):10,8),g.D*100-2)),W:g.Wo*100,D:g.D*100,HF:g.fh*100,HB:g.bh*100,RES:g.res*100,PH:g.ph*100,WK:g.W*100,SCZ:g.scz*100,ZE:P.front_zone*100,TW:.3,TB:.5});
 function draw3(){if(!window.V3||!last)return;const{g,b,Lx,Ly,lat}=last;if(v3mode==='module'){V3.showModule(cmP(g));$('v3cap').textContent=`추천 모듈 3D (위크 ${cm(g.W)}×${cm(g.Lt)} cm, 경사 ${b.t}°). 끌어서 돌리고 휠로 확대합니다. 확정한 프로토타입 구조를 크기만 키웠습니다.`}
-else{V3.showSite(cmP(g),{nc:b.nc,nr:b.nr,n:b.n,rg:b.rg*100,gap:P.gap_ew*100,Lx:Lx*100,Ly:Ly*100,eqB:lat>=0});$('v3cap').textContent=`부지 3D 배치 (${b.n}개${b.n>300?', 300개까지만 표시':''}). 낮은 쪽이 ${lat>=0?'남':'북'}쪽을 봅니다.`}}
+else{V3.showSite(cmP(g),{nc:b.nc,nr:b.nr,n:b.n,rg:b.rg*100,gap:P.gap_ew*100,Lx:Lx*100,Ly:Ly*100,eqB:sN});$('v3cap').textContent=`부지 3D 배치 (${b.n}개${b.n>300?', 300개까지만 표시':''}). 낮은 쪽이 ${lat>=0?'남':'북'}쪽을 봅니다.`}}
 if(window.V3){V3.init($('v3'));const pm=(a,on)=>$(a).setAttribute('aria-pressed',on);
 $('mMod').addEventListener('click',()=>{v3mode='module';pm('mMod',true);pm('mSite',false);draw3()});$('mSite').addEventListener('click',()=>{v3mode='site';pm('mSite',true);pm('mMod',false);draw3()});
 for(const[id,k]of[['tGlass','glass'],['tWalls','walls'],['tLab','labels'],['tScz','scz']])$(id).addEventListener('click',e=>{const on=e.currentTarget.getAttribute('aria-pressed')!=='true';pm(id,on);V3.set(k,on)})}
@@ -519,6 +533,7 @@ document.addEventListener('input',sched);document.addEventListener('change',sche
 run();
 }
 </script>
+
 <script>document.getElementById("fsBtn").onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();</script>
 </body>
 </html>
