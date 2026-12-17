@@ -167,7 +167,7 @@ box(G,W-2*TW,PH-.6,RES-.2,TW,0,zp+.2,MAT.wat,false);box(G,W-2*TW,PH,.3,TW,0,zp-.
 prism(G,[[TW,0],[zp-.3,0],[zp-.3,PH-.6]],W-2*TW,TW,MAT.slope);
 box(G,W-2*TW,.3,zp-ZE,TW,PH-.3,ZE,MAT.acr);
 const nh=Math.max(2,Math.ceil((zp-ZE)/15)+1);for(let i=0;i<nh;i++){const z=ZE+1+i*(zp-ZE-3)/(nh-1);box(G,.8,1.2,1,TW,PH-1.1,z,MAT.hook,false);box(G,.8,1.2,1,W-TW-.8,PH-1.1,z,MAT.hook,false)}
-box(G,WK,.15,zp-ZE-SCZ+2,xw,PH,ZE+SCZ-2,MAT.blk,false);box(G,WK,.15,.9,xw,PH,zp-.3,MAT.blk,false);box(G,WK,4.5,.15,xw,PH-4.4,zp+.6,MAT.blk,false);
+box(G,WK,.15,zp-ZE-SCZ+3,xw,PH,ZE+SCZ-3,MAT.blk,false);box(G,WK,.15,.9,xw,PH,zp-.3,MAT.blk,false);box(G,WK,4.5,.15,xw,PH-4.4,zp+.6,MAT.blk,false);
 const sz=new T.Group();sz.userData.hl=1;sz.position.set(0,PH+.15,ZE);if(opt.sczOut){sz.position.y+=1;sz.rotation.x=-Math.min(1,4/SCZ)}G.add(sz);
 const cl=box(sz,WK,.3,SCZ,xw,0,0,MAT.scz,false);[[xw,0,WK,.5],[xw,SCZ-.5,WK,.5],[xw,0,.5,SCZ],[xw+WK-.5,0,.5,SCZ]].forEach(([x,z,w,d])=>box(sz,w,.06,d,x,.3,z,MAT.sczf,false));
 let sd=7;const rnd=()=>(sd=(sd*16807)%2147483647)/2147483647,nc=Math.round(WK*SCZ/5);for(let i=0;i<nc;i++){const a=.25+rnd()*.45;box(sz,a,a*.7,a,xw+.3+rnd()*(WK-.9),.3,.3+rnd()*(SCZ-.9),MAT.salt,false)}
@@ -208,7 +208,7 @@ return{init,showModule,showSite,set:(k,v)=>{if(k==='labels')showL=v;else if(k===
 </script>
 <script>// 우리 장치 모델 (Python still_model.py 와 같은 계산)
 const SIG=5.67e-8,MD=[17,47,75,105,135,162,198,228,258,288,318,344],DAYS=[31,28,31,30,31,30,31,31,30,31,30,31],r=Math.PI/180;
-const P={C_f:0.907,cf_se:0.081,L_val:0.13,ext_derate:0.20,s0:3.5,s_sat:26.4,crust_cut:0.40,night_frac:0.089,wick_total_max:0.60,wick_immersed:0.05,scz:0.05,scz_overlap:0.02,res_w:0.04,res_L0:0.13,part_h:0.065,clear:0.015,freeboard:0.006,refill_days:3,supply_ratio:1.3,part_min:0.03,part_max:0.10,tilt_min:15,front_h:0.08,front_zone:0.03,wall_t:0.003,
+const P={C_f:0.907,cf_se:0.081,L_val:0.13,ext_derate:0.20,s0:3.5,s_sat:26.4,crust_cut:0.40,night_frac:0.089,wick_total_max:0.60,wick_immersed:0.05,scz:0.05,scz_overlap:0.03,res_w:0.04,res_L0:0.13,part_h:0.065,clear:0.015,freeboard:0.006,refill_days:3,supply_ratio:1.3,part_min:0.03,part_max:0.10,tilt_min:15,front_h:0.08,front_zone:0.03,wall_t:0.003,
 tau_g:0.837,alpha_w:0.85,tau_alpha:0.71145,alpha_g:0.088,eps_wg:0.82,eps_g:0.84,U_b:0,k_w:0,U_env:2.0,cp:4180,wind:2.0,rho_g:0.2,w_max:1.0,w_min:0.20,gap_ew:0.05,drawer_w:0.08,aisle:0.40,h_fg:2.4e6};
 const LAB=[['12/4',19.5,22.2],['12/7',27.1,27.8],['12/8',44.8,34.1],['12/9',37.9,22.6],['12/10',22.2,24.8],['12/11',30.0,30.9],['12/12',37.2,23.1],['12/13',29.3,26.1]];
 const psat=T=>Math.exp(25.317-5144/(T+273));  // 팀 1차 계산식 (Setoodeh 2011)
