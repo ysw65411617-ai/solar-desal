@@ -118,7 +118,7 @@ th{color:var(--mute);font-weight:500;font-size:13px;background:var(--soft)}td:la
 </div>
 <div class="row">
 <div><label for="wind">풍속 (m/s) <span class="tag">가정</span></label><input id="wind" type="number" step="0.5" min="0" value="2"></div>
-<div><label for="ta">유리 투과×위크 흡수 <span class="tag obs">팀 계산</span></label><input id="ta" type="number" step="0.001" min="0.3" max="0.95" value="0.711"></div>
+<div><label for="ta">유리 투과×위크 흡수 <span class="tag obs">팀 계산</span></label><input id="ta" type="number" step="0.0001" min="0.3" max="0.95" value="0.71145"></div>
 </div>
 <p class="note">폭 1 m면 4 mm 유리 뚜껑이 약 5 kg이라 한 사람이 열고 닫을 수 있고, SCZ 띠도 한 번에 교체할 수 있습니다. 지역 측정 자료를 쓰면 풍속은 월별 측정값을 씁니다.</p>
 </details>
@@ -209,7 +209,7 @@ return{init,showModule,showSite,set:(k,v)=>{if(k==='labels')showL=v;else if(k===
 <script>// 우리 장치 모델 (Python still_model.py 와 같은 계산)
 const SIG=5.67e-8,MD=[17,47,75,105,135,162,198,228,258,288,318,344],DAYS=[31,28,31,30,31,30,31,31,30,31,30,31],r=Math.PI/180;
 const P={C_f:0.907,cf_se:0.081,L_val:0.13,ext_derate:0.20,s0:3.5,s_sat:26.4,crust_cut:0.40,night_frac:0.089,wick_total_max:0.60,wick_immersed:0.05,scz:0.05,scz_overlap:0.02,res_w:0.04,res_L0:0.13,part_h:0.065,clear:0.015,freeboard:0.006,refill_days:3,supply_ratio:1.3,part_min:0.03,part_max:0.10,tilt_min:15,front_h:0.08,front_zone:0.03,wall_t:0.003,
-tau_g:0.837,alpha_w:0.85,tau_alpha:0.711,alpha_g:0.088,eps_wg:0.82,eps_g:0.84,U_b:0,cp:4180,wind:2.0,rho_g:0.2,w_max:1.0,w_min:0.20,gap_ew:0.05,drawer_w:0.08,aisle:0.40,h_fg:2.4e6};
+tau_g:0.837,alpha_w:0.85,tau_alpha:0.71145,alpha_g:0.088,eps_wg:0.82,eps_g:0.84,U_b:0,cp:4180,wind:2.0,rho_g:0.2,w_max:1.0,w_min:0.20,gap_ew:0.05,drawer_w:0.08,aisle:0.40,h_fg:2.4e6};
 const LAB=[['12/4',19.5,22.2],['12/7',27.1,27.8],['12/8',44.8,34.1],['12/9',37.9,22.6],['12/10',22.2,24.8],['12/11',30.0,30.9],['12/12',37.2,23.1],['12/13',29.3,26.1]];
 const psat=T=>Math.exp(25.317-5144/(T+273));  // 팀 1차 계산식 (Setoodeh 2011)
 function dunkle(Tw,Tg){const Pw=psat(Tw),Pg=psat(Tg),dT=Tw-Tg,x=dT+(Pw-Pg)*(Tw+273.15)/(268.9e3-Pw),hc=0.884*Math.cbrt(Math.max(x,0));
@@ -430,7 +430,7 @@ function checkInputs(){const bad=[];for(const[id,nm,lo,hi,msg]of RULES){const e=
 const box=$('inErr'),sec=document.querySelector('#pRec section');if(bad.length){box.innerHTML='<b>입력값을 확인해 주세요. 고칠 때까지 계산하지 않습니다.</b>'+bad.map(m=>'· '+m).join('<br>');box.hidden=false;sec&&sec.classList.add('stale');$('busy').textContent='';return false}box.hidden=true;sec&&sec.classList.remove('stale');return true}
 function run(){if(!checkInputs())return;
 const lat=Math.max(-66,Math.min(66,+$('lat').value||0)),lon=+$('lon').value||0,Lx=+$('lx').value||0,Ly=+$('ly').value||0;
-P.C_f=+$('cf').value||.907;P.ext_derate=Math.min(.8,Math.max(0,(+$('xd').value||0)/100));P.wick_total_max=Math.max(.1,(+$('wl').value||60)/100);P.w_max=Math.max(.2,+$('wmax').value||1);P.U_b=Math.max(0,+$('ub').value);P.wind=Math.max(0,+$('wind').value);P.tau_alpha=+$('ta').value||.711;
+P.C_f=+$('cf').value||.907;P.ext_derate=Math.min(.8,Math.max(0,(+$('xd').value||0)/100));P.wick_total_max=Math.max(.1,(+$('wl').value||60)/100);P.w_max=Math.max(.2,+$('wmax').value||1);P.U_b=Math.max(0,+$('ub').value);P.wind=Math.max(0,+$('wind').value);P.tau_alpha=+$('ta').value||.71145;
 let H,Tm,V,src;const p=PRE.find(q=>Math.abs(q[1]-lat)<0.3&&Math.abs(q[2]-lon)<0.3),site=p&&WX[p[0]],gw=site?null:gridWx(lat,lon);
 if(site){H=site.H;Tm=site.T;V=site.V;src=`${p[0]} 재분석 자료 (Open-Meteo 2015~2024)`;$('wxMsg').textContent=`기상 자료: ${p[0]} Open-Meteo 2015~2024년 월평균 (PVGIS와 5% 이내 일치)`}
 else if(gw){H=gw.H;Tm=gw.T;V=gw.V;src=`PVGIS 전형기상년(TMY) 2.5° 격자${gw.near?`, 가장 가까운 육지 지점 ${gw.km.toFixed(0)} km`:', 주변 지점 보간'}`;$('wxMsg').textContent=`기상 자료: ${src}. 일사량·기온·풍속 자동 적용`}
