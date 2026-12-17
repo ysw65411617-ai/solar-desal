@@ -107,7 +107,7 @@ th{color:var(--mute);font-weight:500;font-size:13px;background:var(--soft)}td:la
 </div>
 <details><summary>장치·모델 파라미터</summary>
 <div class="row">
-<div><label for="cf">회수 계수 C<sub>f</sub> (온도차 9 °C 기준) <span class="tag obs">실험</span></label><input id="cf" type="number" step="0.001" min="0.1" max="1.5" value="0.952"></div>
+<div><label for="cf">종합 보정계수 C<sub>f</sub> (온도차 9 °C 기준) <span class="tag obs">실험</span></label><input id="cf" type="number" step="0.001" min="0.1" max="1.5" value="0.952"></div>
 <div><label for="dw">위크 흡수 속도 L²/t (cm²/s) <span class="tag">가정·문헌</span></label><input id="dw" type="number" step="0.05" min="0.02" max="5" value="0.3"></div>
 <div><label for="sczcap">SCZ 소금 허용량 (g/cm²) <span class="tag">가정</span></label><input id="sczcap" type="number" step="0.02" min="0.02" value="0.24"></div>
 <div><label for="wl">위크 최대 길이 (cm) <span class="tag">가정</span></label><input id="wl" type="number" step="1" min="10" max="100" value="60"></div>
@@ -134,7 +134,7 @@ th{color:var(--mute);font-weight:500;font-size:13px;background:var(--soft)}td:la
 <div class="card"><h2>배치도</h2><svg id="plan" role="img" aria-label="부지 배치도"></svg><p class="cap" id="planCap"></p></div>
 </div>
 <div class="lower">
-<div class="card"><h2 id="mTitle">월별 예상 담수량</h2><div class="leg"><span><em></em>보수 추정</span><span><em class="e"></em>기준 추정까지</span></div><div class="bars" id="bars"></div><p class="note" id="mNote"></p></div>
+<div class="card"><h2 id="mTitle">월별 예상 담수량</h2><div class="leg"><span><em></em>보수 추정</span><span><em class="e"></em>기준 추정까지</span></div><div class="bars" id="bars"></div><p class="note" id="mNote"></p><div class="note" id="limits" style="margin-top:10px;padding:10px 12px;border-left:3px solid var(--acc);background:color-mix(in srgb,var(--acc) 7%,transparent)"></div></div>
 <div class="card"><h2 class="hrow"><span>제작 치수표 (모듈 1개)</span><button type="button" id="dwgBtn" class="pri">상세 도면 보기 · 다운로드</button></h2><table id="cut"></table><p class="note" id="cutNote"></p></div>
 </div>
 <div class="card shc" id="shCard"><h2>그림자 · 배치 분석</h2><div class="shk" id="shK"></div><div class="shg"><div><h3>달별 영향 요소 (뒷줄 그림자 포함)</h3><table id="shM"></table></div><div><h3>줄 간격 대안 비교</h3><table id="shO"></table><p class="note" id="shNote"></p></div></div></div>
@@ -212,6 +212,8 @@ const P={C_f:0.952,cf_b:-0.1578,cf_dT0:8.98,dT_lo:7.26,dT_hi:10.75,cf_se:0.038,D
 tau_g:0.837,alpha_w:0.85,tau_alpha:0.71145,alpha_g:0.088,eps_wg:0.82,eps_g:0.84,U_b:0,k_w:0,U_env:2.0,cp:4180,wind:2.0,rho_g:0.2,w_max:1.0,w_min:0.20,gap_ew:0.05,drawer_w:0.08,aisle:0.40,h_fg:2.4e6};
 const LAB=[['12/4',19.5,22.2],['12/7',27.1,27.8],['12/8',44.8,34.1],['12/9',37.9,22.6],['12/10',22.2,24.8],['12/11',30.0,30.9],['12/12',37.2,23.1],['12/13',29.3,26.1]];
 // 회수 계수: 실험 8일의 (실측/Dunkle) 비가 위크-유리 온도차와 강한 음의 상관 (r = -0.90) → 선형식, 실험 범위 밖은 끝값 고정
+// 실험 기반 종합 보정계수 (Dunkle 증발 예측 → 실제 회수). Dunkle 이 낮은 온도차에서 과소 예측하므로 1을 넘을 수 있음.
+// 실험식이 하루 평균 온도차로 만들어졌으므로 하루 단위(증발량 가중 평균 온도차)로 적용. 한 날짜씩 빼고 검증(LOOCV) 오차 10%.
 const cfT=dT=>P.C_f+P.cf_b*(Math.min(P.dT_hi,Math.max(P.dT_lo,dT))-P.cf_dT0);
 // 모세관 급수 한계 (Lucas-Washburn/Darcy): 증발 e(kg/m2s)가 위크 전체에 고르게 일어날 때 공급 가능한 최대 길이
 const wetF=(qe,Lx,k=1)=>{if(qe<=0)return 1;const e=qe/P.h_fg*P.supply_ratio,Lm=Math.sqrt(1000*P.phi_w*P.th_w*P.Dw*k/e);return Math.min(1,Lm/Lx)};
@@ -231,24 +233,31 @@ const I=Math.max(rt*H*1000,0),Id=Math.min(Math.max(rd*H*fd*1000,0),I),Ib=I-Id;
 const cz=Math.cos(p)*Math.cos(d)*Math.cos(w)+Math.sin(p)*Math.sin(d),ct=Math.cos(p-b)*Math.cos(d)*Math.cos(w)+Math.sin(p-b)*Math.sin(d);
 const rb=Math.min(cz>.05?Math.max(ct,0)/cz:0,6),Gb=Ib*rb,Gd=Id*(1+Math.cos(b))/2+I*P.rho_g*(1-Math.cos(b))/2,iam=ct>.05?Math.max(0,1-.1*(1/ct-1)):0;
 const sa=Math.max(cz,1e-6),ca=Math.sqrt(Math.max(1e-9,1-sa*sa)),cgs=(pole?-1:1)*(sa*Math.sin(p)-Math.sin(d))/(ca*Math.cos(p)),tp=cgs>1e-3&&cz>.02?(sa/ca)/cgs:0;
-out.push([t,Gb+Gd,P.tau_alpha*(Gb*iam+Gd*.9),Gb,P.tau_alpha*Gb*iam,tp])}return out}
+const cot=sa>.02?(pole?-1:1)*(sa*Math.sin(p)-Math.sin(d))/Math.cos(p)/sa:0;
+out.push([t,Gb+Gd,P.tau_alpha*(Gb*iam+Gd*.9),Gb,P.tau_alpha*Gb*iam,tp,Ib,Id,iam,cot])}return out}
 // 앞줄 뒷벽 그림자가 뒷줄 유리면을 가리는 비율 (남북 단면, 프로파일 각 tanP 기준)
+// 경사 유리를 지난 직달광이 수평 위크 위에 떨어지는 비율 (남북 단면). 위크 면 일사 = 수평면 직달 × 이 비율.
+// 유리 높이 h(x)=앞벽-칸막이+x·tanβ, 떨어지는 위치 x+h·cotα_p. 나머지는 해수칸·뒷벽·앞벽 쪽으로 감.
+function wickGeo(cot,g,tilt){const Din=g.D-2*P.wall_t,tb=Math.tan(tilt*r),h0=g.fh-g.ph,x0=h0*cot,x1=Din+(h0+Din*tb)*cot,a=Math.max(0,Math.min(x0,x1)),b=Math.min(Din,Math.max(x0,x1)),w0=P.front_zone,w1=P.front_zone+g.Lx;return Math.max(0,Math.min(b,w1)-Math.max(a,w0))/g.Lx}
 function shadeF(tp,dh,rg,D,tilt){if(!(tp>0))return 0;const x=(dh-tp*rg)/(Math.tan(tilt*r)+tp);return Math.max(0,Math.min(1,x/D))}
 function monthTemps(lat,tann){const A=Math.min(15,.37*Math.abs(lat)),s=lat>=0?1:-1;return[...Array(12).keys()].map(m=>tann+s*A*Math.cos(2*Math.PI*(m-6.4)/12))}
 // 외피 면적당 열손실: 실험(실내, 바깥 대류 3.5)에서 맞춘 U_env 에서 안쪽 저항을 구하고 바깥 대류만 바꿈
 function uArea(hw){if(P.U_env<=0)return 0;const rw=.003/.19,ri=Math.max(0,1/P.U_env-1/3.5-rw);return 1/(ri+rw+1/hw)}
-function solveHour(S,G,Ta,R,Rg,ho,TskyK,env){const hw=ho??(2.8+3*P.wind),Tsky=TskyK??.0552*(Ta+273.15)**1.5,Ub=env==null?P.U_b:uArea(hw)*env;
-const cres=(Tg,Tw)=>{const[a,b,c]=dunkle(Tw,Tg);return a+b+c+P.alpha_g*G*Rg-R*(hw*(Tg-Ta)+P.eps_g*SIG*((Tg+273.15)**4-Tsky**4))};
+function solveHour(S,G,Ta,R,Rg,ho,TskyK,env,fw=1){const hw=ho??(2.8+3*P.wind),Tsky=TskyK??.0552*(Ta+273.15)**1.5,Ub=env==null?P.U_b:uArea(hw)*env;
+const cres=(Tg,Tw)=>{const[a,b,c]=dunkle(Tw,Tg);return fw*(a+b+c)+(1-fw)*Math.max(0,S-Ub*(Tw-Ta))+P.alpha_g*G*Rg-R*(hw*(Tg-Ta)+P.eps_g*SIG*((Tg+273.15)**4-Tsky**4))};
 const TgOf=Tw=>{let lo=Ta-20,hi=Tw;for(let i=0;i<24;i++){const m=(lo+hi)/2;cres(m,Tw)>0?lo=m:hi=m}return(lo+hi)/2};
 let lo=Ta,hi=Ta+80;for(let i=0;i<26;i++){const Tw=(lo+hi)/2,Tg=TgOf(Tw),[a,b,c]=dunkle(Tw,Tg);S-(a+b+c+a/P.h_fg*P.cp*(Tw-Ta)+Ub*(Tw-Ta))>0?lo=Tw:hi=Tw}
 const Tw=(lo+hi)/2,Tg=TgOf(Tw);return[Tw,Tg,dunkle(Tw,Tg)[0]]}
 function geom(W,Lt,tilt,fh=P.front_h,ph=P.part_h){const Lx=Lt-P.wick_immersed,res=P.res_w*Math.max(1,Lx/P.res_L0),scz=P.scz*Math.max(1,Lx/P.res_L0),D=2*P.wall_t+P.front_zone+Lx+res,Wo=W+2*P.wall_t+.01,bh=fh+D*Math.tan(tilt*r),gl=D/Math.cos(tilt*r);
 const Aw=W*Lx,Ag=Wo*gl,As=Wo*fh+Wo*bh+2*D*(fh+bh)/2,Rf=(Ag+As)/Aw,Rg=Ag/Aw;return{W,Lt,Lx,D,Wo,bh,gl,Aw,res,scz,R:Rg+P.k_w*(Rf-Rg),Rg,Rf,env:(As+Wo*D)/Aw,fh,ph,resL:(Wo-2*P.wall_t)*res*(ph-P.freeboard)*1000}}
-function daily(lat,H,Tm,tilt,g,V,rgs,pole=false){const w0=P.wind,dh=g.bh-g.fh,R=rgs||[];const res=[...Array(12).keys()].map(m=>{if(V)P.wind=V[m]*0.7;let tot=0,tlo=0,Gs=0,Tmax=0,ev=0;const sh=R.map(()=>0),fb=R.map(()=>0);let Gbs=0;
-for(const[t,G,S,Gb,Sb,tp]of hourly(lat,MD[m],H[m],tilt,0.5,pole)){const Ta=Tm[m]+4*Math.cos(2*Math.PI*(t-3)/24),[Tw,Tg,qe]=solveHour(S,G,Ta,g.R,g.Rg,undefined,undefined,g.env),c=cfT(Tw-Tg),dt=1800/P.h_fg;
-ev+=qe*dt;tot+=c*qe*wetF(qe,g.Lx)*dt;tlo+=c*qe*wetF(qe,g.Lx,P.Dw_lo)*dt;Gs+=G*1800;Gbs+=Gb;Tmax=Math.max(Tmax,Tw);
-R.forEach((rg,k)=>{const f=shadeF(tp,dh,rg,g.D,tilt);fb[k]+=f*Gb;if(f>0){const[a,b2,q2]=solveHour(S-f*Sb,G-f*Gb,Ta,g.R,g.Rg,undefined,undefined,g.env);sh[k]+=cfT(a-b2)*q2*wetF(q2,g.Lx)*dt}else sh[k]+=c*qe*wetF(qe,g.Lx)*dt})}
-const k=1+P.night_frac,y=k*tot;return{y,ysh:sh.map(v=>k*v),rl:tot?tlo/tot:1,ev,wet:ev?tot/ev:1,fb:fb.map(v=>Gbs?v/Gbs:0),eta:Gs?y*P.h_fg/Gs:0,HT:Gs/3.6e6,Tmax}});P.wind=w0;return res}
+// 마른 위크가 받은 열은 증발 없이 유리로 간다고 보고 다시 풂 (젖은 비율 fw 반영 2회 반복)
+function wetSolve(S,G,Ta,g,k=1){let[Tw,Tg,qe]=solveHour(S,G,Ta,g.R,g.Rg,undefined,undefined,g.env);let f=wetF(qe,g.Lx,k);
+if(f<.999){[Tw,Tg,qe]=solveHour(S,G,Ta,g.R,g.Rg,undefined,undefined,g.env,f);f=wetF(qe,g.Lx,k)}return[Tw,Tg,qe,f]}
+function daily(lat,H,Tm,tilt,g,V,rgs,pole=false){const w0=P.wind,dh=g.bh-g.fh,R=rgs||[];const res=[...Array(12).keys()].map(m=>{if(V)P.wind=V[m]*0.7;let tot=0,tlo=0,Gs=0,Tmax=0,ev=0,wd=0,ww=0,geo=0,geoN=0;const sh=R.map(()=>0),shd=R.map(()=>0),shw=R.map(()=>0),fb=R.map(()=>0);let Gbs=0;
+for(const[t,G,,Gb,,tp,Ib,Id,iam,cot]of hourly(lat,MD[m],H[m],tilt,0.5,pole)){const Ta=Tm[m]+4*Math.cos(2*Math.PI*(t-3)/24),fg=wickGeo(cot,g,tilt),Sb=P.tau_alpha*Ib*iam*fg,S=Sb+P.tau_alpha*.9*Id,dt=1800/P.h_fg;
+const[Tw,Tg,qe,f]=wetSolve(S,G,Ta,g),fl=wetF(qe,g.Lx,P.Dw_lo);ev+=qe*dt;tot+=qe*f*dt;tlo+=qe*fl*dt;wd+=qe*f*(Tw-Tg);ww+=qe*f;if(Ib>0){geo+=fg*Ib;geoN+=Ib}Gs+=G*1800;Gbs+=Gb;Tmax=Math.max(Tmax,Tw);
+R.forEach((rg,k)=>{const fs=shadeF(tp,dh,rg,g.D,tilt);fb[k]+=fs*Gb;if(fs>0){const[a,b2,q2,f2]=wetSolve(S-fs*Sb,G-fs*Gb,Ta,g);sh[k]+=q2*f2*dt;shd[k]+=q2*f2*(a-b2);shw[k]+=q2*f2}else{sh[k]+=qe*f*dt;shd[k]+=qe*f*(Tw-Tg);shw[k]+=qe*f}})}
+const dT=ww?wd/ww:P.cf_dT0,c=cfT(dT),k=1+P.night_frac,y=k*c*tot;return{y,dT,cf:c,ysh:sh.map((v,j)=>k*cfT(shw[j]?shd[j]/shw[j]:dT)*v),rl:tot?tlo/tot:1,ev,wet:ev?tot/ev:1,geo:geoN?geo/geoN:1,fb:fb.map(v=>Gbs?v/Gbs:0),eta:Gs?y*P.h_fg/Gs:0,HT:Gs/3.6e6,Tmax}});P.wind=w0;return res}
 // 동지 정오에도 뒷줄을 가리지 않는 줄 간격
 const noonAlt=(lat,n)=>90-Math.abs(lat-decl(n)/r);
 function gap0(g,lat){const alt=90-Math.abs(lat)-23.45;return(g.bh-g.fh)/Math.tan(Math.max(alt,3)*r)}
@@ -269,7 +278,7 @@ const Ls=[...new Set([.25,.3,.35,.4,.45,.5,.6].filter(v=>v<=Lmax+1e-9).concat([L
 const ev=(t,L,pole)=>{let c=null;const st=Math.round((P.w_max-P.w_min)/.05)+1;for(let i=0;i<st;i++){const W=+(P.w_min+.05*i).toFixed(2),g=geom(W,L,t);let[nc,nr,rg,alt]=layout(Lx,Ly,g,lat,P.aisle);let n=nc*nr;if(maxn)n=Math.min(n,maxn);if(!n)continue;
 const A=n*g.Aw;if(!c||A>c.A*1.01||(A>c.A*.99&&n<c.n))c={t,g,nc,alt,A}}if(!c)return null;const g=c.g,cands=gapCands(Ly,g,lat),k=t+'_'+g.W+'_'+L+'_'+pole;
 cache[k]=cache[k]||daily(lat,H,Tm,t,g,V,cands.map(o=>o.rg),pole);const d=cache[k],sf=sizeF(g);
-const opts=cands.map((o,j)=>{const n=c.nc*o.nr,m=d.map(v=>{const yr=(v.y+(o.nr-1)*v.ysh[j])/o.nr;return{y:yr*sf.fs,y0:v.y*sf.fs,eta:v.eta*sf.fs*(v.y?yr/v.y:1),HT:v.HT,Tmax:v.Tmax,loss:v.y?1-yr/v.y:0,fb:v.fb[j]*(o.nr-1)/o.nr,wet:v.wet,rl:v.rl}});
+const opts=cands.map((o,j)=>{const n=c.nc*o.nr,m=d.map(v=>{const yr=(v.y+(o.nr-1)*v.ysh[j])/o.nr;return{y:yr*sf.fs,y0:v.y*sf.fs,eta:v.eta*sf.fs*(v.y?yr/v.y:1),HT:v.HT,Tmax:v.Tmax,loss:v.y?1-yr/v.y:0,fb:v.fb[j]*(o.nr-1)/o.nr,wet:v.wet,rl:v.rl,dT:v.dT,cf:v.cf,geo:v.geo}});
 return{...o,n,A:n*g.Aw,m,year:m.reduce((s,v,i)=>s+v.y*DAYS[i],0)*n*g.Aw}});
 let o=opts[0];for(const x of opts)if(x.year>o.year*1.005||(x.year>o.year*.995&&x.n<o.n))o=x;
 const yl=o.m.reduce((s,v,i)=>s+v.y*v.rl*DAYS[i],0)*o.A;
@@ -283,7 +292,7 @@ for(const L of Ls){const c=ev(best.t,L,false);if(better(c,best))best=c}
 if(poles.length>1){const c=ev(best.t,best.L,true);if(c&&c.year>best.year*1.01)best=c}
 for(let t=Math.max(P.tilt_min,best.t-4);t<=Math.min(60,best.t+4);t++){if(t===best.t)continue;const c=ev(t,best.L,best.pole);if(better(c,best))best=c}
 best.oriented=poles.length>1?poles.map(pl=>{const c=ev(best.t,best.L,pl);return c?c.year:0}):null;return best}
-if(typeof module!=='undefined')module.exports={cfT,wetF,hourly,uArea,noonAlt,gapCands,shadeF,recommendOpt,sizeF,solveHour,P,H0,MD,monthTemps,recommend,geom,daily};
+if(typeof module!=='undefined')module.exports={wickGeo,cfT,wetF,hourly,uArea,noonAlt,gapCands,shadeF,recommendOpt,sizeF,solveHour,P,H0,MD,monthTemps,recommend,geom,daily};
 </script>
 <script>/* 전 세계 월평균 기상 격자: PVGIS 5.3 전형기상년(TMY, ERA5/SARAH), 2.5° 간격 육지 지점.
    기온은 해수 담수화 장치가 해안에 놓인다고 보고 지점 고도를 해수면으로 보정(6.5 °C/km).
@@ -468,7 +477,8 @@ $('warn').hidden=!w.length;$('warn').innerHTML=w.join('<br>');
 last={g,t:b.t,b,Lx,Ly,lat};draw3();drawPlan(Lx,Ly,b,lat);drawShade(b,lat,Tm);
 const mx=Math.max(...day);$('bars').innerHTML=day.map((v,m)=>`<div class="bar ${v===lo?'lo':''}"><span>${MN[m]}</span><i style="width:${(v/mx*100).toFixed(1)}%"><b style="width:${(b.lo*100).toFixed(1)}%"></b></i><span>${(v*b.lo).toFixed(1)}~${v.toFixed(1)} L/일</span></div>`).join('');
 $('mTitle').textContent=`월별 예상 담수량 (${b.n}개 합계)`;
-const etas=b.m.map(v=>v.eta*100);$('mNote').textContent=`기상 자료: ${src}. 장치 효율 ${(Math.min(...etas)*b.lo).toFixed(0)}~${Math.max(...etas).toFixed(0)}%, 모듈 1개 ${(avg*b.lo/b.n).toFixed(2)}~${f2(avg/b.n)} L/일. 보수 추정은 회수 계수 식의 불확실성(−${(P.cf_se/P.C_f*100).toFixed(0)}%)과 위크 흡수 속도를 절반으로 본 급수 한계를 넣은 값입니다. 회수 계수는 위크-유리 온도차가 클수록 작아지는 실험식(${P.C_f} − ${-P.cf_b}×(ΔT − 9), ΔT ${P.dT_lo}~${P.dT_hi} °C 밖은 끝값)을 30분마다 적용하고, 위크 ${cm(g.Lx)} cm 중 모세관으로 물이 닿는 길이만 증발한다고 봅니다(한여름 정오 약 ${Math.round(100*Math.min(1,Math.sqrt(1000*P.phi_w*P.th_w*P.Dw/(220/P.h_fg*P.supply_ratio))/g.Lx))}%). ${b.oriented?(()=>{const[ye,yp]=b.oriented,sEq=lat>=0?'남향':'북향',sPo=lat>=0?'북향':'남향',d=(yp/ye-1)*100;return`적도 부근이라 ${sEq}·${sPo}을 모두 계산했습니다: ${sEq} 연 ${Math.round(ye)} L, ${sPo} 연 ${Math.round(yp)} L (${d>=0?'+':''}${d.toFixed(1)}%). 차이가 1% 이하면 ${sEq}을 그대로 씁니다. `})():''}위크 길이는 25~${cm(P.wick_total_max)} cm 중 연간 담수량이 가장 많은 길이(${cm(g.Lt)} cm)입니다.`;
+const etas=b.m.map(v=>v.eta*100);$('mNote').textContent=`기상 자료: ${src}. 장치 효율 ${(Math.min(...etas)*b.lo).toFixed(0)}~${Math.max(...etas).toFixed(0)}%, 모듈 1개 ${(avg*b.lo/b.n).toFixed(2)}~${f2(avg/b.n)} L/일. 보수 추정은 보정계수 식의 불확실성(−${(P.cf_se/P.C_f*100).toFixed(0)}%)과 위크 흡수 속도를 절반으로 본 급수 한계를 넣은 값입니다. 종합 보정계수 C_f는 Dunkle 예측 증발량을 실제 회수량으로 바꾸는 실험식(${P.C_f} − ${-P.cf_b}×(ΔT − 9))으로, 하루 증발량 가중 평균 위크-유리 온도차 ΔT로 하루 단위로 적용합니다(실험 범위 ${P.dT_lo}~${P.dT_hi} °C 밖은 끝값). 순수한 회수율이 아니라 Dunkle 식의 오차까지 묶은 계수라 1을 넘을 수 있습니다. 위크는 수평이라 유리 경사와 관계없이 수평면 일사를 받고, 유리를 지난 직달광이 기울어져 들어와 해수칸·벽 쪽으로 빠지는 몫을 뺍니다(위크에 떨어지는 비율 연 평균 ${(100*b.m.reduce((a,v)=>a+v.geo,0)/12).toFixed(1)}%). 그래서 경사를 키워도 위크가 받는 빛은 늘지 않고, 뒷벽만 높아져 손해입니다. 위크 ${cm(g.Lx)} cm 중 모세관으로 물이 닿는 부분만 증발하고, 마른 부분이 받은 열은 유리 쪽으로 간다고 봅니다(한여름 정오 젖은 길이 약 ${Math.round(100*Math.min(1,Math.sqrt(1000*P.phi_w*P.th_w*P.Dw/(220/P.h_fg*P.supply_ratio))/g.Lx))}%). ${b.oriented?(()=>{const[ye,yp]=b.oriented,sEq=lat>=0?'남향':'북향',sPo=lat>=0?'북향':'남향',d=(yp/ye-1)*100;return`적도 부근이라 ${sEq}·${sPo}을 모두 계산했습니다: ${sEq} 연 ${Math.round(ye)} L, ${sPo} 연 ${Math.round(yp)} L (${d>=0?'+':''}${d.toFixed(1)}%). 차이가 1% 이하면 ${sEq}을 그대로 씁니다. `})():''}위크 길이는 25~${cm(P.wick_total_max)} cm 중 연간 담수량이 가장 많은 길이(${cm(g.Lt)} cm)입니다.`;
+{const out=b.m.map((v,i)=>v.dT>P.dT_hi+.05||v.dT<P.dT_lo-.05?MN[i]:null).filter(Boolean);$('limits').innerHTML=`<b>모델의 한계 (검증 전 가정)</b><ul><li>종합 보정계수는 실내 램프 실험 8일(위크 약 50 °C, 온도차 ${P.dT_lo}~${P.dT_hi} °C)로 만든 식입니다. 한 날짜씩 빼고 검증(LOOCV)한 하루 오차는 10%(고정 계수였다면 26%)이지만, 야외 자료로 따로 검증하지는 않았습니다.${out.length?` 이 위치는 ${out.join('·')}의 하루 평균 온도차가 실험 범위 밖이라 끝값으로 계산했습니다(그 달 값의 불확실성이 큼).`:''}</li><li>위크 흡수 속도는 면직물 문헌값(가정)입니다. 상온에서 잰 값이 가열·증발·염 축적 중에도 유지되는지는 확인하지 않았습니다. 천을 수평으로 놓고 물이 10 cm 가는 시간 t(초)를 재면 100/t cm²/s로 바꿔 넣을 수 있습니다.</li><li>마른 위크의 열은 모두 유리 쪽으로 간다고 단순화했습니다. 젖은 부분으로 옆으로 전달되는 열은 넣지 않았습니다.</li><li>염도: 실험과 같은 해수로 맞춘 계수라 별도 보정을 하지 않았습니다. 해수칸 물을 보충하지 않고 오래 써서 염도가 계속 높아지는 경우는 설명하지 못합니다.</li><li>축열: 30분 단위 정상상태로 풉니다. 장치의 열적 시정수는 약 10~30분으로 추정되어 아침 가열 지연과 해 진 뒤 잔열은 근사입니다. 해 진 뒤 추가 회수 ${(P.night_frac*100).toFixed(1)}%는 실험값을 모든 기후에 그대로 썼습니다.</li><li>외피 열손실 U(${P.U_env} W/m²K)는 램프 조사강도를 재지 않아 0.25~3 범위에서 모두 실험을 비슷하게 설명합니다. 이 값에 따라 결과가 최대 2배까지 달라질 수 있습니다.</li><li>해수칸·벽에 떨어진 빛, 유리 표면 물방울에 의한 투과 감소, 먼지는 넣지 않았습니다.</li></ul>`}
 const perMax=Math.max(...day)/b.n,refill=g.resL/(perMax*1.3);last={g,t:b.t,b,Lx,Ly,lat};
 const DLmm=Math.round(Math.min(Math.max(Math.max(...b.m.map(v=>v.y))*g.Aw*1.5*1000/40,8),g.D*100-2))*10;const rows=[
 ['경사 유리 4 mm (경첩 개폐)',`${mm(g.Wo)} × ${mm(g.gl)}`,1],['바닥판 아크릴 5 mm',`${mm(g.Wo)} × ${mm(g.D)}`,1],['앞벽 (낮은 쪽) 3 mm',`${mm(g.Wo)} × ${mm(g.fh)}`,1],['뒤벽 (높은 쪽) 3 mm',`${mm(g.Wo)} × ${mm(g.bh)}`,1],
