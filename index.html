@@ -78,6 +78,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;p
 th{color:var(--mute);font-weight:500;font-size:13px;background:var(--soft)}td:last-child,th:last-child{text-align:right}
 @media(max-width:600px){table{font-size:13px}}
 #inErr{background:#fdecea;border:1px solid #e3a59d;color:#8a2416;border-radius:6px;padding:9px 11px;font-size:13px;line-height:1.5;margin:0 0 12px}#inErr b{display:block;margin-bottom:2px}small.rng{display:block;margin-top:3px;font-size:11.5px;color:var(--mute)}input.nope{animation:nope .3s}@keyframes nope{25%{transform:translateX(-3px)}75%{transform:translateX(3px)}}input.bad{border-color:#c0392b!important;background:#fdecea!important}#pRec section.stale{opacity:.3;pointer-events:none;filter:grayscale(.6)}
+.shc{margin-top:16px}.shc h3{font-size:13.5px;margin:4px 0 8px;color:var(--ink)}.shk{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:14px}.shk div{background:var(--soft);border:1px solid var(--line);border-radius:6px;padding:8px 10px}.shk small{display:block;color:var(--mute);font-size:12px}.shk b{font-size:18px}.shg{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:18px}@media(max-width:1100px){.shg{grid-template-columns:minmax(0,1fr)}}#shM td,#shM th,#shO td,#shO th{text-align:right;padding:5px 6px;font-size:13px}#shM td:first-child,#shM th:first-child,#shO td:first-child,#shO th:first-child{text-align:left}#shO tr.sel td{background:#fff3cf;font-weight:600}.lbar{display:inline-block;height:7px;background:#b5651d;border-radius:2px;vertical-align:middle;margin-right:5px}
 </style>
 </head>
 <body>
@@ -136,6 +137,7 @@ th{color:var(--mute);font-weight:500;font-size:13px;background:var(--soft)}td:la
 <div class="card"><h2 id="mTitle">월별 예상 담수량</h2><div class="leg"><span><em></em>보수 추정</span><span><em class="e"></em>기준 추정까지</span></div><div class="bars" id="bars"></div><p class="note" id="mNote"></p></div>
 <div class="card"><h2 class="hrow"><span>제작 치수표 (모듈 1개)</span><button type="button" id="dwgBtn" class="pri">상세 도면 보기 · 다운로드</button></h2><table id="cut"></table><p class="note" id="cutNote"></p></div>
 </div>
+<div class="card shc" id="shCard"><h2>그림자 · 배치 분석</h2><div class="shk" id="shK"></div><div class="shg"><div><h3>달별 영향 요소 (뒷줄 그림자 포함)</h3><table id="shM"></table></div><div><h3>줄 간격 대안 비교</h3><table id="shO"></table><p class="note" id="shNote"></p></div></div></div>
 </section>
 </div>
 </div>
@@ -224,7 +226,10 @@ for(let t=-ws/r/15+step/2;t<ws/r/15;t+=step){const w=t*15*r,rd=(Math.PI/24)*(Mat
 const I=Math.max(rt*H*1000,0),Id=Math.min(Math.max(rd*H*fd*1000,0),I),Ib=I-Id;
 const cz=Math.cos(p)*Math.cos(d)*Math.cos(w)+Math.sin(p)*Math.sin(d),ct=Math.cos(p-b)*Math.cos(d)*Math.cos(w)+Math.sin(p-b)*Math.sin(d);
 const rb=Math.min(cz>.05?Math.max(ct,0)/cz:0,6),Gb=Ib*rb,Gd=Id*(1+Math.cos(b))/2+I*P.rho_g*(1-Math.cos(b))/2,iam=ct>.05?Math.max(0,1-.1*(1/ct-1)):0;
-out.push([t,Gb+Gd,P.tau_alpha*(Gb*iam+Gd*.9)])}return out}
+const sa=Math.max(cz,1e-6),ca=Math.sqrt(Math.max(1e-9,1-sa*sa)),cgs=(sa*Math.sin(p)-Math.sin(d))/(ca*Math.cos(p)),tp=cgs>1e-3&&cz>.02?(sa/ca)/cgs:0;
+out.push([t,Gb+Gd,P.tau_alpha*(Gb*iam+Gd*.9),Gb,P.tau_alpha*Gb*iam,tp])}return out}
+// 앞줄 뒷벽 그림자가 뒷줄 유리면을 가리는 비율 (남북 단면, 프로파일 각 tanP 기준)
+function shadeF(tp,dh,rg,D,tilt){if(!(tp>0))return 0;const x=(dh-tp*rg)/(Math.tan(tilt*r)+tp);return Math.max(0,Math.min(1,x/D))}
 function monthTemps(lat,tann){const A=Math.min(15,.37*Math.abs(lat)),s=lat>=0?1:-1;return[...Array(12).keys()].map(m=>tann+s*A*Math.cos(2*Math.PI*(m-6.4)/12))}
 function solveHour(S,G,Ta,R,Rg,ho,TskyK){const hw=ho??(2.8+3*P.wind),Tsky=TskyK??.0552*(Ta+273.15)**1.5;
 const cres=(Tg,Tw)=>{const[a,b,c]=dunkle(Tw,Tg);return a+b+c+P.alpha_g*G*Rg-R*(hw*(Tg-Ta)+P.eps_g*SIG*((Tg+273.15)**4-Tsky**4))};
@@ -233,11 +238,19 @@ let lo=Ta,hi=Ta+80;for(let i=0;i<32;i++){const Tw=(lo+hi)/2,Tg=TgOf(Tw),[a,b,c]=
 const Tw=(lo+hi)/2,Tg=TgOf(Tw);return[Tw,Tg,dunkle(Tw,Tg)[0]]}
 function geom(W,Lt,tilt,fh=P.front_h,ph=P.part_h){const Lx=Lt-P.wick_immersed,res=P.res_w*Math.max(1,Lx/P.res_L0),scz=P.scz*Math.max(1,Lx/P.res_L0),D=2*P.wall_t+P.front_zone+Lx+res,Wo=W+2*P.wall_t+.01,bh=fh+D*Math.tan(tilt*r),gl=D/Math.cos(tilt*r);
 const Aw=W*Lx,Ag=Wo*gl,As=Wo*fh+Wo*bh+2*D*(fh+bh)/2;return{W,Lt,Lx,D,Wo,bh,gl,Aw,res,scz,R:(Ag+As)/Aw,Rg:Ag/Aw,fh,ph,resL:(Wo-2*P.wall_t)*res*(ph-P.freeboard)*1000}}
-function daily(lat,H,Tm,tilt,g,V){const w0=P.wind;const res=[...Array(12).keys()].map(m=>{if(V)P.wind=V[m]*0.7;let tot=0,Gs=0,Tmax=0;for(const[t,G,S]of hourly(lat,MD[m],H[m],tilt)){
-const Ta=Tm[m]+4*Math.cos(2*Math.PI*(t-3)/24),[Tw,Tg,qe]=solveHour(S,G,Ta,g.R,g.Rg);tot+=qe*1800/P.h_fg;Gs+=G*1800;Tmax=Math.max(Tmax,Tw)}
-const y=P.C_f*tot*(1+P.night_frac);return{y,eta:Gs?y*P.h_fg/Gs:0,HT:Gs/3.6e6,Tmax}});P.wind=w0;return res}
-function layout(Lx,Ly,g,lat){const alt=90-Math.abs(lat)-23.45,sh=(g.bh-g.fh)/Math.tan(Math.max(alt,5)*r),rg=Math.max(sh,P.aisle);
-const F=g.Wo+P.drawer_w;if(Lx<F||Ly<g.D)return[0,0,rg,alt];return[Math.floor((Lx+P.gap_ew)/(F+P.gap_ew)),Math.floor((Ly-g.D)/(g.D+rg))+1,rg,alt]}
+function daily(lat,H,Tm,tilt,g,V,rgs){const w0=P.wind,dh=g.bh-g.fh,R=rgs||[];const res=[...Array(12).keys()].map(m=>{if(V)P.wind=V[m]*0.7;let tot=0,Gs=0,Tmax=0;const sh=R.map(()=>0),fb=R.map(()=>0);let Gbs=0;
+for(const[t,G,S,Gb,Sb,tp]of hourly(lat,MD[m],H[m],tilt)){const Ta=Tm[m]+4*Math.cos(2*Math.PI*(t-3)/24),[Tw,Tg,qe]=solveHour(S,G,Ta,g.R,g.Rg);tot+=qe*1800/P.h_fg;Gs+=G*1800;Gbs+=Gb;Tmax=Math.max(Tmax,Tw);
+R.forEach((rg,k)=>{const f=shadeF(tp,dh,rg,g.D,tilt);fb[k]+=f*Gb;sh[k]+=f>0?solveHour(S-f*Sb,G-f*Gb,Ta,g.R,g.Rg)[2]*1800/P.h_fg:qe*1800/P.h_fg})}
+const k=P.C_f*(1+P.night_frac),y=k*tot;return{y,ysh:sh.map(v=>k*v),fb:fb.map(v=>Gbs?v/Gbs:0),eta:Gs?y*P.h_fg/Gs:0,HT:Gs/3.6e6,Tmax}});P.wind=w0;return res}
+// 동지 정오에도 뒷줄을 가리지 않는 줄 간격
+const noonAlt=(lat,n)=>90-Math.abs(lat-decl(n)/r);
+function gap0(g,lat){const alt=90-Math.abs(lat)-23.45;return(g.bh-g.fh)/Math.tan(Math.max(alt,3)*r)}
+function layout(Lx,Ly,g,lat,rg){const alt=90-Math.abs(lat)-23.45;if(rg==null)rg=Math.max(gap0(g,lat),P.aisle);
+const F=g.Wo+P.drawer_w;if(Lx<F||Ly<g.D)return[0,0,rg,alt];return[Math.floor((Lx+P.gap_ew)/(F+P.gap_ew)),Math.floor((Ly-g.D)/(g.D+rg)+1e-9)+1,rg,alt]}
+// 줄 간격 후보: 통로 최소폭 ~ 동지 무그늘 간격의 1.3배. 같은 줄 수면 가장 넓은 간격을 씀
+function gapCands(Ly,g,lat){const G0=gap0(g,lat),hi=Math.max(P.aisle,G0*1.3),out=new Map();
+for(const k of[0,.25,.4,.55,.7,.85,1,1.15,1.3]){let rg=Math.max(P.aisle,G0*k);if(rg>hi)rg=hi;const nr=Ly<g.D?0:Math.floor((Ly-g.D)/(g.D+rg)+1e-9)+1;if(!nr)continue;
+const mx=nr>1?Math.min(hi,(Ly-g.D)/(nr-1)-g.D):hi;out.set(nr,Math.max(rg,Math.min(mx,hi)))}return[...out.entries()].map(([nr,rg])=>({nr,rg}))}
 function sizeF(g){const Lx=g.Lx,ex=Math.max(0,Lx*P.s0/P.s_sat-g.scz),fs=1-P.crust_cut*ex/Lx,fl=Lx>P.L_val?(P.L_val+(1-P.ext_derate)*(Lx-P.L_val))/Lx:1;return{fs,lo:fl*(1-P.cf_se/P.C_f)}}
 // 높이 최적화: 앞벽·칸막이는 낮을수록 열손실이 적어 효율이 높음. 해수칸이 최대 생산 달 기준 refill_days 일치 해수를 담는
 // 가장 낮은 칸막이 높이를 쓰고, 앞벽 = 칸막이 + 위크-유리 최소 틈(clear).
@@ -245,12 +258,16 @@ function recommendOpt(lat,Lx,Ly,H,Tm,maxn,V){let b=null;P.part_h=.065;P.front_h=
 for(let k=0;k<3;k++){b=recommend(lat,Lx,Ly,H,Tm,maxn,V);if(!b)return null;const g=b.g,pk=Math.max(...b.m.map(v=>v.y))*g.Aw*P.supply_ratio*P.refill_days/1000,
 need=pk/((g.Wo-2*P.wall_t)*g.res)+P.freeboard,ph=Math.min(P.part_max,Math.max(P.part_min,Math.ceil(need*200)/200));if(Math.abs(ph-P.part_h)<1e-4)break;P.part_h=ph;P.front_h=ph+P.clear}return b}
 function recommend(lat,Lx,Ly,H,Tm,maxn,V){const L=P.wick_total_max,cache={};let best=null;
-const ev=t=>{let c=null;const st=Math.round((P.w_max-P.w_min)/.05)+1;for(let i=0;i<st;i++){const W=+(P.w_min+.05*i).toFixed(2),g=geom(W,L,t);let[nc,nr,rg,alt]=layout(Lx,Ly,g,lat);let n=nc*nr;if(maxn)n=Math.min(n,maxn);if(!n)continue;
-const A=n*g.Aw;if(!c||A>c.A*1.01||(A>c.A*.99&&n<c.n))c={t,g,nc,nr,n,rg,alt,A}}if(!c)return null;const k=t+'_'+c.g.W;cache[k]=cache[k]||daily(lat,H,Tm,t,c.g,V);const sf=sizeF(c.g);c.m=cache[k].map(v=>({...v,y:v.y*sf.fs,eta:v.eta*sf.fs}));c.lo=sf.lo;
-c.year=c.m.reduce((s,v,i)=>s+v.y*DAYS[i],0)*c.A;return c};
+const ev=t=>{let c=null;const st=Math.round((P.w_max-P.w_min)/.05)+1;for(let i=0;i<st;i++){const W=+(P.w_min+.05*i).toFixed(2),g=geom(W,L,t);let[nc,nr,rg,alt]=layout(Lx,Ly,g,lat,P.aisle);let n=nc*nr;if(maxn)n=Math.min(n,maxn);if(!n)continue;
+const A=n*g.Aw;if(!c||A>c.A*1.01||(A>c.A*.99&&n<c.n))c={t,g,nc,alt,A}}if(!c)return null;const g=c.g,cands=gapCands(Ly,g,lat),k=t+'_'+g.W;
+cache[k]=cache[k]||daily(lat,H,Tm,t,g,V,cands.map(o=>o.rg));const d=cache[k],sf=sizeF(g);
+const opts=cands.map((o,j)=>{const n=c.nc*o.nr,m=d.map(v=>{const yr=(v.y+(o.nr-1)*v.ysh[j])/o.nr;return{y:yr*sf.fs,y0:v.y*sf.fs,eta:v.eta*sf.fs*(v.y?yr/v.y:1),HT:v.HT,Tmax:v.Tmax,loss:v.y?1-yr/v.y:0,fb:v.fb[j]*(o.nr-1)/o.nr}});
+return{...o,n,A:n*g.Aw,m,year:m.reduce((s,v,i)=>s+v.y*DAYS[i],0)*n*g.Aw}});
+let o=opts[0];for(const x of opts)if(x.year>o.year*1.005||(x.year>o.year*.995&&x.n<o.n))o=x;
+return{t,g,nc:c.nc,nr:o.nr,n:o.n,rg:o.rg,alt:c.alt,A:o.A,m:o.m,year:o.year,lo:sf.lo,opts,G0:gap0(g,lat)}};
 for(let t=P.tilt_min;t<=60;t+=5){const c=ev(t);if(c&&(!best||c.year>best.year))best=c}if(!best)return null;
 for(let t=Math.max(P.tilt_min,best.t-4);t<=Math.min(60,best.t+4);t++){const c=ev(t);if(c&&c.year>best.year)best=c}return best}
-if(typeof module!=='undefined')module.exports={recommendOpt,sizeF,solveHour,P,H0,MD,monthTemps,recommend,geom,daily};
+if(typeof module!=='undefined')module.exports={noonAlt,gapCands,shadeF,recommendOpt,sizeF,solveHour,P,H0,MD,monthTemps,recommend,geom,daily};
 </script>
 <script>/* 전 세계 월평균 기상 격자: PVGIS 5.3 전형기상년(TMY, ERA5/SARAH), 2.5° 간격 육지 지점.
    기온은 해수 담수화 장치가 해안에 놓인다고 보고 지점 고도를 해수면으로 보정(6.5 °C/km).
@@ -428,11 +445,11 @@ const g=b.g,avg=b.year/365,day=b.m.map(v=>v.y*b.A),lo=Math.min(...day);
 let need='';
 $('figs').innerHTML=[['추천 모듈',`${b.n}<small>개</small>`,`${b.nc}열 × ${b.nr}줄`],['위크 (폭×길이)',`${cm(g.W)}×${cm(g.Lt)}<small> cm</small>`,`본체 ${mm(g.Wo)}×${mm(g.D)} mm`],['방향 · 유리 경사',`${face} ${b.t}°`,`낮은 쪽이 ${lat>=0?'남':'북'}을 향함`],['하루 평균 담수량',`${(avg*b.lo).toFixed(1)}~${avg.toFixed(1)}<small> L</small>`,`보수~기준 · 연 ${(Math.round(b.year*b.lo/10)*10).toLocaleString('ko-KR')}~${(Math.round(b.year/10)*10).toLocaleString('ko-KR')} L`,1]]
 .map(([a,v,s,h])=>`<div class="fig ${h?'hot':''}"><div>${a}</div><div class="big">${v}</div><div class="note">${s}</div></div>`).join('')+need;
-if(b.alt<15)w.push(`동지 정오 태양고도가 ${b.alt.toFixed(0)}°로 낮아 겨울에는 그림자가 생길 수 있습니다.`);
+{const l=Math.max(...b.m.map(v=>v.loss));if(b.nr>1&&l>.1)w.push(`동지 정오 태양고도가 ${Math.max(0,b.alt).toFixed(0)}°로 낮아 겨울에 뒷줄 그림자 손실이 최대 ${(l*100).toFixed(0)}%입니다. 아래 그림자 · 배치 분석에서 다른 줄 간격과 비교해 보세요.`)}
 if(Math.min(...Tm)<0)w.push('겨울 평균기온이 0°C 아래인 달이 있습니다. 위크와 해수칸이 얼 수 있어 그 달에는 운전을 멈추는 것이 안전합니다.');
 if(!site&&!gw)w.push('이 좌표는 육지 기상 자료가 없어 위도로 추정했습니다. 결과 오차가 클 수 있습니다.');
 $('warn').hidden=!w.length;$('warn').innerHTML=w.join('<br>');
-last={g,t:b.t,b,Lx,Ly,lat};draw3();drawPlan(Lx,Ly,b,lat);
+last={g,t:b.t,b,Lx,Ly,lat};draw3();drawPlan(Lx,Ly,b,lat);drawShade(b,lat,Tm);
 const mx=Math.max(...day);$('bars').innerHTML=day.map((v,m)=>`<div class="bar ${v===lo?'lo':''}"><span>${MN[m]}</span><i style="width:${(v/mx*100).toFixed(1)}%"><b style="width:${(b.lo*100).toFixed(1)}%"></b></i><span>${(v*b.lo).toFixed(1)}~${v.toFixed(1)} L/일</span></div>`).join('');
 $('mTitle').textContent=`월별 예상 담수량 (${b.n}개 합계)`;
 const etas=b.m.map(v=>v.eta*100);$('mNote').textContent=`기상 자료: ${src}. 장치 효율 ${(Math.min(...etas)*b.lo).toFixed(0)}~${Math.max(...etas).toFixed(0)}%, 모듈 1개 ${(avg*b.lo/b.n).toFixed(2)}~${f2(avg/b.n)} L/일. 보수 추정은 실험 보정 계수의 하한(−${(P.cf_se/P.C_f*100).toFixed(0)}%)과, 실험에서 확인한 ${cm(P.L_val)} cm를 넘는 위크 부분의 한낮 급수 부족(−${(P.ext_derate*100).toFixed(0)}%)을 넣은 값입니다. 두 값 모두 위크 끝 포화 염수 구간이 SCZ보다 길어지는 영향을 반영했습니다.`;
@@ -487,6 +504,12 @@ $('plan').innerHTML=`<rect x="${pad}" y="${pad}" width="${Lx*s}" height="${Ly*s}
 <path d="M${ax} ${ay-14*k} l${-8*k} ${18*k} h${16*k}z" fill="var(--acc)"/><text x="${ax}" y="${ay+22*k}" text-anchor="middle" font-size="${(14*k).toFixed(1)}" font-weight="600">N</text>
 <text x="${pad}" y="${pad-8}" font-size="${(13*k).toFixed(1)}">동서 ${Lx} m</text><text x="${pad+Lx*s+6}" y="${pad+Ly*s}" font-size="${(13*k).toFixed(1)}">남북 ${Ly} m</text>`;
 $('planCap').textContent=`부지 배치도 (위가 북쪽). 진한 칸이 모듈, 연한 띠가 해수칸(높은 쪽), 노란 칸이 옆면 담수 서랍. 줄 간격 ${f2(b.rg)} m, 옆 간격 ${mm(P.gap_ew)} mm.`}
+function drawShade(b,lat,Tm){const yr=b.m.reduce((a,v,i)=>a+v.y*DAYS[i],0),y0=b.m.reduce((a,v,i)=>a+v.y0*DAYS[i],0),yl=y0?1-yr/y0:0,na=MD.map(n=>noonAlt(lat,n)),wi=lat>=0?11:5,su=lat>=0?5:11,mx=Math.max(...b.m.map(v=>v.loss),.0001);
+$('shK').innerHTML=[['동지 정오 태양고도',`${Math.max(0,90-Math.abs(lat)-23.45).toFixed(1)}°`],['하지 정오 태양고도',`${Math.min(90,90-Math.abs(lat)+23.45).toFixed(1)}°`],['무그늘 줄 간격 (동지 정오)',`${f2(b.G0)} m`],['선택한 배치',b.nr>1?`${b.nr}줄 · 간격 ${f2(b.rg)} m`:'1줄 (그림자 없음)'],['연간 그림자 손실',b.nr>1?`${Math.max(0,yl*100).toFixed(1)}%`:'없음 (1줄)'],['최대 손실 달',b.nr>1&&mx>.0005?`${b.m.indexOf(b.m.find(v=>v.loss===mx))+1}월 ${(mx*100).toFixed(1)}%`:'없음']].map(([a,c])=>`<div><small>${a}</small><b>${c}</b></div>`).join('');
+$('shM').innerHTML='<tr><th>월</th><th>정오고도</th><th>경사면 일사<br>kWh/m²·일</th><th>기온<br>°C</th><th>직달<br>가림</th><th>그림자<br>손실</th><th>담수<br>L/m²·일</th></tr>'+b.m.map((v,i)=>`<tr><td>${i+1}월</td><td>${na[i].toFixed(0)}°</td><td>${v.HT.toFixed(2)}</td><td>${Tm[i].toFixed(1)}</td><td>${(v.fb*100).toFixed(0)}%</td><td><i class="lbar" style="width:${(Math.max(0,v.loss)/mx*40).toFixed(0)}px"></i>${Math.max(0,v.loss*100).toFixed(1)}%</td><td>${v.y.toFixed(2)}</td></tr>`).join('');
+const o1=b.opts.slice().sort((a,c)=>c.nr-a.nr);
+$('shO').innerHTML='<tr><th>배치</th><th>줄 간격</th><th>모듈</th><th>연간 담수 (기준)</th><th>모듈당 연간</th><th>그림자 손실</th></tr>'+o1.map(o=>{const a=o.m.reduce((s,v,i)=>s+v.y*DAYS[i],0),z=o.m.reduce((s,v,i)=>s+v.y0*DAYS[i],0);return`<tr class="${o.nr===b.nr?'sel':''}"><td>${o.nr}줄${o.nr===b.nr?' ✓':''}</td><td>${o.nr>1?f2(o.rg)+' m':'—'}</td><td>${o.n}개</td><td>${Math.round(o.year).toLocaleString('ko-KR')} L</td><td>${Math.round(o.year/o.n)} L</td><td>${o.nr>1?Math.max(0,(1-a/z)*100).toFixed(1)+'%':'0%'}</td></tr>`}).join('');
+const dh=b.g.bh-b.g.fh;$('shNote').textContent=`앞줄 뒷벽이 앞벽보다 ${cm(dh)} cm 높아서 해가 낮을 때 그 그림자가 뒷줄 유리 앞쪽을 가립니다. 30분마다 태양 위치(고도·방위)로 그림자 길이를 계산하고, 가려진 만큼 직달 일사를 빼서 증발량을 다시 풀었습니다 (산란광은 그대로). 대안들 중 연간 총 담수량이 가장 많은 배치를 골랐고, 차이가 0.5% 안이면 모듈이 적은 쪽을 택했습니다. 맨 앞줄은 그림자가 없습니다.`}
 $('presets').innerHTML=PRE.map(([n,a,o,t])=>`<button type="button" data-a="${a}" data-o="${o}" data-t="${t}">${n}</button>`).join('');
 $('presets').addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;$('lat').value=t.dataset.a;$('lon').value=t.dataset.o;sched()});
 $('f').addEventListener('submit',e=>e.preventDefault());
